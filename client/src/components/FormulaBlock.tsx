@@ -26,8 +26,10 @@ export default function FormulaBlock({
   // List of available facts
   const facts = [
     { value: "revenue", label: "Revenue" },
-    { value: "cost", label: "Cost" },
+    { value: "cost_total", label: "Total Cost" },
+    { value: "cost_per_unit", label: "Cost Per Unit" },
     { value: "units", label: "Units" },
+    { value: "price_point", label: "Price Point" },
     { value: "result", label: "Previous Result" }
   ];
 

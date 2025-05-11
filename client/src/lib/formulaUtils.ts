@@ -18,8 +18,10 @@ export const formulaToText = (definition: FormulaDefinition): string => {
 // Available facts for formula building
 export const availableFacts = [
   { value: "revenue", label: "Revenue" },
-  { value: "cost", label: "Cost" },
+  { value: "cost_total", label: "Total Cost" },
+  { value: "cost_per_unit", label: "Cost Per Unit" },
   { value: "units", label: "Units" },
+  { value: "price_point", label: "Price Point" },
   { value: "result", label: "Previous Result" }
 ];
 
@@ -47,7 +49,7 @@ export const createDefaultNumericalElement = (): NumericalFormulaElement => {
     left: "revenue",
     operator: "-",
     rightType: "fact",
-    right: "cost"
+    right: "cost_total"
   };
 };
 
@@ -57,10 +59,10 @@ export const createDefaultCategoricalFormula = (): CategoricalFormula => {
     condition: {
       fact: "revenue",
       operator: ">",
-      value: 0
+      value: 1000
     },
-    thenValue: "Profitable",
-    elseValue: "Loss"
+    thenValue: "High Revenue",
+    elseValue: "Low Revenue"
   };
 };
 

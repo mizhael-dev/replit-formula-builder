@@ -40,7 +40,7 @@ export default function Home() {
           left: "revenue",
           operator: "-",
           rightType: "fact",
-          right: "cost"
+          right: "cost_total"
         }],
         aggregation: "sum"
       },

@@ -135,13 +135,17 @@ export default function ResultsPanel({
                     <TableHeader>
                       <TableRow>
                         <TableHead>Product</TableHead>
+                        <TableHead>Brand</TableHead>
+                        <TableHead>Category</TableHead>
                         <TableHead>Market</TableHead>
                         <TableHead>Week</TableHead>
                         <TableHead>Price Point</TableHead>
+                        <TableHead>Units</TableHead>
                         <TableHead>Revenue</TableHead>
-                        <TableHead>Cost</TableHead>
+                        <TableHead>Cost Per Unit</TableHead>
+                        <TableHead>Total Cost</TableHead>
                         <TableHead>
-                          {definition.type === "numerical" ? "Formula Result" : "Category"}
+                          {definition.type === "numerical" ? "Formula Result" : "Formula Category"}
                         </TableHead>
                       </TableRow>
                     </TableHeader>

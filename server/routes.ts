@@ -397,8 +397,8 @@ async function getDrillDownData(definition: FormulaDefinition): Promise<any[]> {
       
       const query = `
         SELECT 
-          id, product, market, week, price_point, revenue, cost, units,
-          CASE WHEN ${condition.fact} ${condition.operator} ${condition.value} THEN '${thenValue}' ELSE '${elseValue}' END AS category
+          id, product, brand, category, market, week, price_point, units, revenue, cost_per_unit, cost_total,
+          CASE WHEN ${condition.fact} ${condition.operator} ${condition.value} THEN '${thenValue}' ELSE '${elseValue}' END AS formula_category
         FROM 
           sales_data
       `;
