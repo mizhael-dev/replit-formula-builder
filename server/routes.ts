@@ -53,6 +53,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Create formula
   app.post('/api/formulas', async (req: Request, res: Response) => {
     try {
+      // Log the incoming request
+      console.log('POST /api/formulas request body:', JSON.stringify(req.body));
+      
       // Validate request body
       const formulaData = insertFormulaSchema.parse(req.body);
       
@@ -62,16 +65,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(409).json({ message: 'Formula with this name already exists' });
       }
       
-      // Create formula
-      const formula = await storage.createFormula({
+      // Ensure timestamps are strings
+      const safeFormulaData = {
         ...formulaData,
-        created_at: String(Date.now()),
-        updated_at: String(Date.now())
-      });
+        created_at: typeof formulaData.created_at === 'number' 
+          ? String(formulaData.created_at) 
+          : formulaData.created_at,
+        updated_at: typeof formulaData.updated_at === 'number' 
+          ? String(formulaData.updated_at) 
+          : formulaData.updated_at
+      };
+      
+      console.log('Creating formula with data:', JSON.stringify(safeFormulaData, null, 2));
+      
+      // Create formula
+      const formula = await storage.createFormula(safeFormulaData);
       
       res.status(201).json(formula);
     } catch (error) {
       if (error instanceof z.ZodError) {
+        console.error('Validation error:', error.errors);
         return res.status(400).json({ message: 'Invalid formula data', errors: error.errors });
       }
       console.error('Error creating formula:', error);
@@ -82,6 +95,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Update formula
   app.put('/api/formulas/:id', async (req: Request, res: Response) => {
     try {
+      // Log the incoming request
+      console.log(`PUT /api/formulas/${req.params.id} request body:`, JSON.stringify(req.body));
+      
       const id = parseInt(req.params.id);
       if (isNaN(id)) {
         return res.status(400).json({ message: 'Invalid formula ID' });
@@ -104,15 +120,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
       
-      // Update formula
-      const updatedFormula = await storage.updateFormula(id, {
+      // Ensure timestamps are strings
+      const safeFormulaData = {
         ...formulaData,
-        updated_at: String(Date.now())
-      });
+        updated_at: typeof formulaData.updated_at === 'number' 
+          ? String(formulaData.updated_at) 
+          : (formulaData.updated_at || String(Date.now()))
+      };
+      
+      // Only include created_at if it exists in the input
+      if (formulaData.created_at) {
+        safeFormulaData.created_at = typeof formulaData.created_at === 'number'
+          ? String(formulaData.created_at)
+          : formulaData.created_at;
+      }
+      
+      console.log('Updating formula with data:', JSON.stringify(safeFormulaData, null, 2));
+      
+      // Update formula
+      const updatedFormula = await storage.updateFormula(id, safeFormulaData);
       
       res.json(updatedFormula);
     } catch (error) {
       if (error instanceof z.ZodError) {
+        console.error('Validation error:', error.errors);
         return res.status(400).json({ message: 'Invalid formula data', errors: error.errors });
       }
       console.error('Error updating formula:', error);

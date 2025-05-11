@@ -67,11 +67,18 @@ export default function Home() {
 
     setIsLoading(true);
     try {
+      // Ensure timestamps are strings for consistency
       const formulaToSave = {
         ...currentFormula,
         definition: editingDefinition,
-        aggregation: editingDefinition.aggregation
+        aggregation: editingDefinition.aggregation,
+        created_at: typeof currentFormula.created_at === 'number' 
+          ? String(currentFormula.created_at) 
+          : currentFormula.created_at,
+        updated_at: String(Date.now())
       };
+
+      console.log("Saving formula:", JSON.stringify(formulaToSave, null, 2));
 
       let savedFormula;
       if (currentFormula.id === 0) {
@@ -92,6 +99,7 @@ export default function Home() {
 
       setCurrentFormula(savedFormula);
     } catch (error) {
+      console.error("Error saving formula:", error);
       toast({
         title: "Error",
         description: `Failed to save formula: ${(error as Error).message}`,
