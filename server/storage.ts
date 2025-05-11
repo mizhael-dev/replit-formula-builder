@@ -24,6 +24,9 @@ export interface IStorage {
   // Sales data methods
   getAllSalesData(): Promise<SalesData[]>;
   getSalesDataById(id: number): Promise<SalesData | undefined>;
+  
+  // Fact methods
+  getAllActiveFacts(): Promise<any[]>;
 }
 
 // Database storage implementation

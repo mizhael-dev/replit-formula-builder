@@ -269,16 +269,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
 }
 
 // Helper function to generate SQL from formula definition
-function generateSqlFromDefinition(definition: FormulaDefinition): string {
+async function generateSqlFromDefinition(definition: FormulaDefinition): Promise<string> {
   try {
     const { type, elements, categorical, aggregation } = definition;
     
+    // Get all active facts to resolve references
+    const factsResult = await storage.getAllActiveFacts();
+    const activeFacts = factsResult || [];
+    
+    // Create a mapping of internal name to active fact ID
+    const activeFactMap = new Map<string, string>();
+    activeFacts.forEach(fact => {
+      activeFactMap.set(fact.internal_name, fact.id);
+    });
+    
     if (type === 'numerical' && elements && elements.length > 0) {
-      // Generate numerical formula SQL
-      return generateNumericalSql(elements, aggregation);
+      // Generate numerical formula SQL with active fact references
+      return generateNumericalSql(elements, aggregation, activeFactMap);
     } else if (type === 'categorical' && categorical) {
-      // Generate categorical formula SQL
-      return generateCategoricalSql(categorical, aggregation);
+      // Generate categorical formula SQL with active fact references
+      return generateCategoricalSql(categorical, aggregation, activeFactMap);
     } else {
       throw new Error('Invalid formula definition');
     }
@@ -289,7 +299,11 @@ function generateSqlFromDefinition(definition: FormulaDefinition): string {
 }
 
 // Generate SQL for numerical formula
-function generateNumericalSql(elements: NumericalFormulaElement[], aggregation: string): string {
+function generateNumericalSql(
+  elements: NumericalFormulaElement[], 
+  aggregation: string,
+  activeFactMap?: Map<string, string>
+): string {
   try {
     // Build the expression from elements
     let expression = '';
@@ -297,8 +311,11 @@ function generateNumericalSql(elements: NumericalFormulaElement[], aggregation: 
     elements.forEach((element, index) => {
       if (index === 0) {
         // First element
-        // Use the specific factId if available, otherwise use the internal name
-        expression = (element as any).leftFactId || element.left;
+        // Use leftFactId if specified, or lookup the active fact ID for this internal name
+        const factRef = (element as any).leftFactId || 
+          (activeFactMap && element.left && activeFactMap.get(element.left)) || 
+          element.left;
+        expression = factRef;
       } else {
         // Use the result of previous calculations as the left operand
         expression = `(${expression})`;
@@ -309,8 +326,11 @@ function generateNumericalSql(elements: NumericalFormulaElement[], aggregation: 
       
       // Add right operand
       if (element.rightType === 'fact') {
-        // Use the specific factId if available, otherwise use the internal name
-        expression += (element as any).rightFactId || element.right;
+        // Use rightFactId if specified, or lookup the active fact ID for this internal name
+        const factRef = (element as any).rightFactId || 
+          (activeFactMap && element.right && activeFactMap.get(element.right)) || 
+          element.right;
+        expression += factRef;
       } else {
         // For constants, use the numeric value
         expression += element.rightValue ? element.rightValue.toString() : '0';
@@ -334,13 +354,19 @@ function generateNumericalSql(elements: NumericalFormulaElement[], aggregation: 
 }
 
 // Generate SQL for categorical formula
-function generateCategoricalSql(categorical: CategoricalFormula, aggregation: string): string {
+function generateCategoricalSql(
+  categorical: CategoricalFormula, 
+  aggregation: string,
+  activeFactMap?: Map<string, string>
+): string {
   try {
     const { condition, thenValue, elseValue } = categorical;
     
     // Build CASE WHEN expression
-    // Use the specific factId if available, otherwise use the internal name
-    const factReference = (condition as any).factId || condition.fact;
+    // Use factId if specified, or lookup the active fact ID for this internal name
+    const factReference = (condition as any).factId || 
+      (activeFactMap && condition.fact && activeFactMap.get(condition.fact)) || 
+      condition.fact;
     const caseExpression = `CASE WHEN ${factReference} ${condition.operator} ${condition.value} THEN '${thenValue}' ELSE '${elseValue}' END`;
     
     // For categorical formulas, the aggregation doesn't really apply in the same way,
