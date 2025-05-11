@@ -22,6 +22,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import FactIdSelector from "@/components/FactIdSelector";
 
 export default function Home() {
   const { toast } = useToast();
@@ -37,6 +38,10 @@ export default function Home() {
     is_core: false
   });
   const [location, setLocation] = useLocation();
+  const [isFactIdSelectorOpen, setIsFactIdSelectorOpen] = useState(false);
+  const [circularReferenceFact, setCircularReferenceFact] = useState('');
+  const [pendingCalculation, setPendingCalculation] = useState('');
+  const [selectedSpecificFactId, setSelectedSpecificFactId] = useState('');
 
   const { 
     formulas, 
@@ -295,14 +300,40 @@ export default function Home() {
             } else {
               // Build the calculation expression
               const expressionParts = elements.map((element) => {
-                const leftPart = element.left;
+                // Check for circular reference - if the left fact is the same as the new fact's internal name
+                if (element.left === factFormState.internal_name && !element.leftFactId) {
+                  // We'll need to handle this circular reference
+                  setCircularReferenceFact(factFormState.internal_name);
+                  setPendingCalculation(calculation);
+                  setIsFactIdSelectorOpen(true);
+                  return ''; // This will be replaced once the user selects a specific fact
+                }
+                
+                // Use specific fact ID if available, otherwise use the internal name
+                const leftPart = element.leftFactId || element.left;
                 const operator = element.operator;
-                const rightPart = element.rightType === 'fact' 
-                  ? element.right 
-                  : element.rightValue;
+                
+                let rightPart;
+                if (element.rightType === 'fact') {
+                  // Check for circular reference in the right side too
+                  if (element.right === factFormState.internal_name && !element.rightFactId) {
+                    setCircularReferenceFact(factFormState.internal_name);
+                    setPendingCalculation(calculation);
+                    setIsFactIdSelectorOpen(true);
+                    return ''; // This will be replaced once the user selects a specific fact
+                  }
+                  rightPart = element.rightFactId || element.right;
+                } else {
+                  rightPart = element.rightValue;
+                }
                 
                 return `${leftPart} ${operator} ${rightPart}`;
               });
+              
+              // If we detected a circular reference, wait for the user to select a specific fact
+              if (isFactIdSelectorOpen) {
+                return; // Stop processing and wait for user input
+              }
               
               calculation += `${expressionParts.join(' + ')} AS result FROM sales_data`;
             }
@@ -382,6 +413,82 @@ export default function Home() {
   };
 
   // Handle testing a formula
+  // Handle specific fact ID selection for circular reference resolution
+  const handleFactIdSelected = (factId: string) => {
+    setSelectedSpecificFactId(factId);
+    setIsFactIdSelectorOpen(false);
+    
+    // Continue with the formula saving process
+    if (currentFormula && editingDefinition && pendingCalculation && createdFactId) {
+      // Update the formula definition to use the selected specific fact ID
+      const updatedElements = editingDefinition.elements?.map(element => {
+        if (element.left === circularReferenceFact) {
+          return {
+            ...element,
+            leftFactId: factId
+          };
+        }
+        if (element.rightType === 'fact' && element.right === circularReferenceFact) {
+          return {
+            ...element,
+            rightFactId: factId
+          };
+        }
+        return element;
+      });
+      
+      // Update the definition with the resolved references
+      const updatedDefinition = {
+        ...editingDefinition,
+        elements: updatedElements
+      };
+      
+      setEditingDefinition(updatedDefinition);
+      
+      // Rebuild the calculation with the specific fact ID
+      let calculation = pendingCalculation;
+      if (updatedDefinition.type === "numerical" && updatedDefinition.elements) {
+        calculation = "SELECT ";
+        const expressionParts = updatedDefinition.elements.map((element) => {
+          const leftPart = element.leftFactId || element.left;
+          const operator = element.operator;
+          const rightPart = element.rightType === 'fact' 
+            ? (element.rightFactId || element.right)
+            : element.rightValue;
+          
+          return `${leftPart} ${operator} ${rightPart}`;
+        });
+        
+        calculation += `${expressionParts.join(' + ')} AS result FROM sales_data`;
+      }
+      
+      // Finish the fact update process
+      (async () => {
+        try {
+          await updateFact(createdFactId, {
+            calculation,
+            user_friendly_name: currentFormula.name
+          });
+          
+          // Set the fact as active
+          await setActiveFact(createdFactId);
+          
+          toast({
+            title: "Fact updated",
+            description: `Fact calculation has been updated with a specific reference to avoid circular dependencies.`
+          });
+          
+        } catch (error) {
+          toast({
+            title: "Error",
+            description: `Failed to update fact with specific reference: ${(error as Error).message}`,
+            variant: "destructive"
+          });
+        }
+      })();
+    }
+  };
+
   const handleTestFormula = async () => {
     if (!currentFormula || !editingDefinition) return;
 
