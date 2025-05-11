@@ -65,8 +65,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Create formula
       const formula = await storage.createFormula({
         ...formulaData,
-        created_at: Date.now(),
-        updated_at: Date.now()
+        created_at: String(Date.now()),
+        updated_at: String(Date.now())
       });
       
       res.status(201).json(formula);
@@ -107,7 +107,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Update formula
       const updatedFormula = await storage.updateFormula(id, {
         ...formulaData,
-        updated_at: Date.now()
+        updated_at: String(Date.now())
       });
       
       res.json(updatedFormula);

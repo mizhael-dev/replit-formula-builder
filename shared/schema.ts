@@ -46,8 +46,8 @@ export const formulas = pgTable("formulas", {
   type: text("type").notNull(), // 'numerical' or 'categorical'
   definition: jsonb("definition").notNull(),
   aggregation: text("aggregation").notNull(), // 'sum' or 'weightedAverage'
-  created_at: numeric("created_at").notNull(),
-  updated_at: numeric("updated_at").notNull(),
+  created_at: text("created_at").notNull(),
+  updated_at: text("updated_at").notNull(),
 });
 
 export const insertFormulaSchema = createInsertSchema(formulas).omit({

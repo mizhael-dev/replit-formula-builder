@@ -153,16 +153,20 @@ export default function ResultsPanel({
                       {testResults.drillDownDetails.map((detail: any, index: number) => (
                         <TableRow key={index}>
                           <TableCell>{detail.product}</TableCell>
+                          <TableCell>{detail.brand}</TableCell>
+                          <TableCell>{detail.category}</TableCell>
                           <TableCell>{detail.market}</TableCell>
                           <TableCell>{detail.week}</TableCell>
                           <TableCell>{formatCurrency(parseFloat(detail.price_point))}</TableCell>
+                          <TableCell>{parseFloat(detail.units).toFixed(2)}</TableCell>
                           <TableCell>{formatCurrency(parseFloat(detail.revenue))}</TableCell>
-                          <TableCell>{formatCurrency(parseFloat(detail.cost))}</TableCell>
+                          <TableCell>{formatCurrency(parseFloat(detail.cost_per_unit))}</TableCell>
+                          <TableCell>{formatCurrency(parseFloat(detail.cost_total))}</TableCell>
                           <TableCell className="font-medium">
                             {definition.type === "numerical" ? (
                               formatCurrency(parseFloat(detail.formula_result))
                             ) : (
-                              detail.category
+                              detail.formula_category
                             )}
                           </TableCell>
                         </TableRow>
@@ -171,7 +175,7 @@ export default function ResultsPanel({
                     {definition.type === "numerical" && (
                       <tfoot>
                         <TableRow className="bg-gray-50">
-                          <TableCell colSpan={6} className="text-right font-medium">
+                          <TableCell colSpan={10} className="text-right font-medium">
                             Total:
                           </TableCell>
                           <TableCell className="font-medium">
