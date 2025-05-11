@@ -297,7 +297,8 @@ function generateNumericalSql(elements: NumericalFormulaElement[], aggregation: 
     elements.forEach((element, index) => {
       if (index === 0) {
         // First element
-        expression = element.left;
+        // Use the specific factId if available, otherwise use the internal name
+        expression = (element as any).leftFactId || element.left;
       } else {
         // Use the result of previous calculations as the left operand
         expression = `(${expression})`;
@@ -308,7 +309,8 @@ function generateNumericalSql(elements: NumericalFormulaElement[], aggregation: 
       
       // Add right operand
       if (element.rightType === 'fact') {
-        expression += element.right;
+        // Use the specific factId if available, otherwise use the internal name
+        expression += (element as any).rightFactId || element.right;
       } else {
         // For constants, use the numeric value
         expression += element.rightValue ? element.rightValue.toString() : '0';
@@ -337,7 +339,9 @@ function generateCategoricalSql(categorical: CategoricalFormula, aggregation: st
     const { condition, thenValue, elseValue } = categorical;
     
     // Build CASE WHEN expression
-    const caseExpression = `CASE WHEN ${condition.fact} ${condition.operator} ${condition.value} THEN '${thenValue}' ELSE '${elseValue}' END`;
+    // Use the specific factId if available, otherwise use the internal name
+    const factReference = (condition as any).factId || condition.fact;
+    const caseExpression = `CASE WHEN ${factReference} ${condition.operator} ${condition.value} THEN '${thenValue}' ELSE '${elseValue}' END`;
     
     // For categorical formulas, the aggregation doesn't really apply in the same way,
     // but we'll count the occurrences of each category
