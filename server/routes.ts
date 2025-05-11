@@ -240,20 +240,53 @@ export async function registerRoutes(app: Express): Promise<Server> {
           definition.elements[0].rightType === 'fact' &&
           definition.elements[0].right === 'units') {
         
-        // For revenue/units, handle directly
-        const simpleSql = `SELECT SUM(revenue) / NULLIF(SUM(units), 0) AS result FROM sales_data`;
+        // Check for active facts that modify revenue
+        const activeRevenueFacts = await db.execute(
+          sql`SELECT f.* FROM facts f 
+              JOIN active_mappings am ON f.id = am.fact_id 
+              WHERE f.internal_name = 'revenue'`
+        );
+        
+        let revenueModified = false;
+        let useZero = false;
+        let multiplier = 1;
+        
+        if (activeRevenueFacts.rows.length > 0) {
+          const activeFact = activeRevenueFacts.rows[0];
+          const calculation = activeFact.calculation as string;
+          console.log(`Active revenue fact calculation: ${calculation}`);
+          
+          // Check for revenue * constant pattern
+          if (calculation.includes('*')) {
+            revenueModified = true;
+            // Extract the multiplier (e.g., from "SUM(revenue) * 10" get 10)
+            const match = calculation.match(/\*\s*(\d+)/);
+            if (match && match[1]) {
+              multiplier = parseFloat(match[1]);
+              console.log(`Extracted multiplier: ${multiplier}`);
+              if (multiplier === 0) {
+                useZero = true;
+              }
+            }
+          }
+        }
+        
+        let simpleSql;
+        if (useZero) {
+          // If revenue * 0, the result is always 0
+          simpleSql = `SELECT 0 AS result`;
+          results = [{ result: 0 }];
+        } else if (revenueModified) {
+          // If revenue is modified by a multiplier
+          simpleSql = `SELECT SUM(revenue * ${multiplier}) / NULLIF(SUM(units), 0) AS result FROM sales_data`;
+          results = await executeRawSql(simpleSql);
+        } else {
+          // Standard avg_price calculation
+          simpleSql = `SELECT SUM(revenue) / NULLIF(SUM(units), 0) AS result FROM sales_data`;
+          results = await executeRawSql(simpleSql);
+        }
         
         sqlQuery = simpleSql;
-        results = await executeRawSql(simpleSql);
-        
-        // Handle active facts that set revenue to 0
-        const activeRevenueFactsResult = await db.execute(
-          sql`SELECT * FROM facts WHERE internal_name = 'revenue' AND is_active = true AND calculation LIKE '%* 0%'`
-        );
-        if (activeRevenueFactsResult.rows.length > 0) {
-          // If we have an active fact that sets revenue to 0, return 0
-          results = [{ result: 0 }];
-        }
       } else {
         // For other formulas, generate SQL and execute 
         sqlQuery = await generateSqlFromDefinition(definition);
