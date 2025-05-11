@@ -30,6 +30,6 @@ export interface Formula {
   type: string;
   definition: FormulaDefinition | any;
   aggregation: string;
-  created_at: number;
-  updated_at: number;
+  created_at: string | number;
+  updated_at: string | number;
 }

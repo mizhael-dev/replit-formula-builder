@@ -45,8 +45,8 @@ export default function Home() {
         aggregation: "sum"
       },
       aggregation: "sum",
-      created_at: Date.now(),
-      updated_at: Date.now()
+      created_at: String(Date.now()),
+      updated_at: String(Date.now())
     };
     
     setCurrentFormula(newFormula);
