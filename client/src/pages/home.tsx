@@ -104,33 +104,89 @@ export default function Home() {
     setIsLoading(true);
     
     try {
-      // Check if a fact with the same internal name already exists
-      const existingFactWithSameName = existingFacts?.find(
-        (fact: any) => fact.internal_name === factFormState.internal_name
-      );
+      // Check if there are any facts with the same internal name
+      const factsWithSameName = existingFacts 
+        ? (existingFacts as any[]).filter(fact => fact.internal_name === factFormState.internal_name) 
+        : [];
       
       let factId;
       
-      if (existingFactWithSameName) {
-        // If the fact already exists, use its ID instead of creating a new one
-        factId = existingFactWithSameName.id;
-        
-        // Update the fact with new name (if different)
-        if (existingFactWithSameName.user_friendly_name !== factFormState.user_friendly_name) {
-          await updateFact(factId, {
-            user_friendly_name: factFormState.user_friendly_name
+      if (factsWithSameName.length > 0 && factFormState.is_core) {
+        // If it's a core fact and a fact with the same name exists, use the existing core fact
+        const existingCoreFact = factsWithSameName.find(fact => fact.is_core);
+        if (existingCoreFact) {
+          factId = existingCoreFact.id;
+          
+          // Update the fact with new name (if different)
+          if (existingCoreFact.user_friendly_name !== factFormState.user_friendly_name) {
+            await updateFact(factId, {
+              user_friendly_name: factFormState.user_friendly_name
+            });
+          }
+          
+          // Show a message that we're using an existing fact
+          toast({
+            title: "Using existing core fact",
+            description: `A core fact with internal name "${factFormState.internal_name}" already exists. Using the existing fact.`
+          });
+        } else {
+          // For some reason there's no core fact with this name (shouldn't happen often)
+          // Create a new core fact with this name
+          const nextId = Math.max(
+            0, 
+            ...(formulas?.map(f => parseInt(f.id.toString())) || [0]),
+            ...factsWithSameName.map(f => parseInt(f.id_index || f.id.split('_')[0]))
+          ) + 1;
+          
+          factId = `${nextId}_core_${factFormState.internal_name}`;
+          
+          // Create the fact in the database
+          const initialCalculation = "SELECT units FROM sales_data"; // Default calculation
+          
+          await createFact({
+            id: factId,
+            internal_name: factFormState.internal_name,
+            user_friendly_name: factFormState.user_friendly_name,
+            calculation: initialCalculation,
+            is_core: true
+          });
+          
+          toast({
+            title: "Success",
+            description: `Core fact "${factFormState.user_friendly_name}" created successfully`,
           });
         }
+      } else if (factsWithSameName.length > 0 && !factFormState.is_core) {
+        // For non-core facts with a duplicate internal name, create a new edited version
+        // Find the highest ID index among existing facts with this name
+        const maxIdIndex = Math.max(
+          ...factsWithSameName.map(f => parseInt(f.id_index || f.id.split('_')[0])),
+          ...((formulas?.map(f => parseInt(f.id.toString())) || [0]))
+        );
         
-        // Show a message that we're using an existing fact
+        // Create a new edited fact with incrementing ID
+        const nextIdIndex = maxIdIndex + 1;
+        factId = `${nextIdIndex}_edited_${factFormState.internal_name}`;
+        
+        // Create the fact in the database
+        const initialCalculation = "SELECT units FROM sales_data"; // Default calculation
+        
+        await createFact({
+          id: factId,
+          internal_name: factFormState.internal_name,
+          user_friendly_name: factFormState.user_friendly_name,
+          calculation: initialCalculation,
+          is_core: false
+        });
+        
         toast({
-          title: "Using existing fact",
-          description: `A fact with internal name "${factFormState.internal_name}" already exists. Using the existing fact.`
+          title: "Success",
+          description: `Added new fact "${factFormState.user_friendly_name}" and made it active`,
         });
       } else {
-        // Generate fact ID for a new fact
-        const factType = factFormState.is_core ? 'core' : 'edited';
+        // No existing fact with this name, create a new one
         const nextId = Math.max(0, ...(formulas?.map(f => parseInt(f.id.toString())) || [0])) + 1;
+        const factType = factFormState.is_core ? 'core' : 'edited';
         factId = `${nextId}_${factType}_${factFormState.internal_name}`;
         
         // Create the fact in the database

@@ -61,7 +61,7 @@ factsRouter.post('/', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Missing required fields' });
     }
     
-    // Check if fact with same ID or internal_name already exists
+    // Check if fact with same ID already exists
     const [existingFact] = await db.select({ id: facts.id })
       .from(facts)
       .where(
@@ -72,19 +72,31 @@ factsRouter.post('/', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'A fact with this ID already exists' });
     }
     
-    const [existingFactByName] = await db.select({ id: facts.id })
-      .from(facts)
-      .where(
-        eq(facts.internal_name, internal_name)
-      );
-      
-    if (existingFactByName) {
-      return res.status(400).json({ error: 'A fact with this internal name already exists' });
+    // For core facts, check if a core fact with the same internal name already exists
+    if (is_core) {
+      const [existingCoreFact] = await db.select({ id: facts.id })
+        .from(facts)
+        .where(
+          and(
+            eq(facts.internal_name, internal_name),
+            eq(facts.is_core, true)
+          )
+        );
+        
+      if (existingCoreFact) {
+        return res.status(400).json({ error: 'A core fact with this internal name already exists' });
+      }
     }
+    
+    // For non-core facts, we allow duplicates with the same internal name, as we generate new IDs
+    
+    // Extract the id_index from the ID
+    const id_index = parseInt(id.split('_')[0]);
     
     // Insert new fact
     const [newFact] = await db.insert(facts).values({
       id,
+      id_index,
       internal_name,
       user_friendly_name,
       calculation,

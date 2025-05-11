@@ -60,6 +60,7 @@ export type Formula = typeof formulas.$inferSelect;
 // Facts table
 export const facts = pgTable("facts", {
   id: varchar("id", { length: 100 }).primaryKey(),
+  id_index: integer("id_index").notNull(), // Numeric part of the ID for easier tracking
   internal_name: varchar("internal_name", { length: 100 }).notNull(),
   user_friendly_name: varchar("user_friendly_name", { length: 255 }).notNull(),
   calculation: text("calculation").notNull(),
