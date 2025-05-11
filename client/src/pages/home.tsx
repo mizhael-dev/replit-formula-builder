@@ -7,6 +7,7 @@ import GeneratedCodePanel from "@/components/GeneratedCodePanel";
 import FormulaSummary from "@/components/FormulaSummary";
 import { Formula, FormulaDefinition } from "@/types/formula";
 import { useFormulas } from "@/hooks/useFormulas";
+import { useFacts } from "@/hooks/useFacts";
 import { Button } from "@/components/ui/button";
 import { MenuIcon } from "lucide-react";
 import { useLocation } from "wouter";
@@ -46,6 +47,15 @@ export default function Home() {
     testFormula
   } = useFormulas();
   
+  const {
+    createFact,
+    updateFact,
+    setActiveFact,
+    isCreating: isCreatingFact,
+    isUpdating: isUpdatingFact,
+    isSettingActive: isSettingActiveFact
+  } = useFacts();
+  
   // Check if we need to open the fact creation dialog
   useEffect(() => {
     if (location.includes('createFact=true')) {
@@ -73,39 +83,88 @@ export default function Home() {
     setIsFactDialogOpen(false);
   };
   
+  // Used to store the fact ID for the formula being created
+  const [createdFactId, setCreatedFactId] = useState<string | null>(null);
+
   // Handle fact form submission
-  const handleFactSubmit = (e: React.FormEvent) => {
+  const handleFactSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    // Generate fact ID
-    const factType = factFormState.is_core ? 'core' : 'edited';
-    const nextId = Math.max(0, ...(formulas?.map(f => parseInt(f.id.toString())) || [0])) + 1;
-    const factId = `${nextId}_${factType}_${factFormState.internal_name}`;
+    // Validate form inputs
+    if (!factFormState.internal_name || !factFormState.user_friendly_name) {
+      toast({
+        title: "Error",
+        description: "Please fill in all required fields",
+        variant: "destructive",
+      });
+      return;
+    }
     
-    // Create the new formula with fact information
-    const newFormula: Formula = {
-      id: 0, // Will be set by the server
-      name: factFormState.user_friendly_name,
-      type: "numerical",
-      definition: {
+    setIsLoading(true);
+    
+    try {
+      // Generate fact ID
+      const factType = factFormState.is_core ? 'core' : 'edited';
+      const nextId = Math.max(0, ...(formulas?.map(f => parseInt(f.id.toString())) || [0])) + 1;
+      const factId = `${nextId}_${factType}_${factFormState.internal_name}`;
+      
+      // Store the fact ID for later use in handleSaveFormula
+      setCreatedFactId(factId);
+      
+      // Create the fact in the database
+      const initialCalculation = "SELECT units FROM sales_data"; // Default calculation
+      
+      await createFact({
+        id: factId,
+        internal_name: factFormState.internal_name,
+        user_friendly_name: factFormState.user_friendly_name,
+        calculation: initialCalculation,
+        is_core: factFormState.is_core
+      });
+      
+      // Set the fact as active
+      await setActiveFact(factId);
+      
+      // Create the new formula with fact information
+      const newFormula: Formula = {
+        id: 0, // Will be set by the server
+        name: factFormState.user_friendly_name,
         type: "numerical",
-        elements: [{
-          left: "revenue",
-          operator: "-",
-          rightType: "fact",
-          right: "cost_total"
-        }],
-        aggregation: "sum"
-      },
-      aggregation: "sum",
-      created_at: String(Date.now()),
-      updated_at: String(Date.now())
-    };
-    
-    setCurrentFormula(newFormula);
-    setEditingDefinition(newFormula.definition as FormulaDefinition);
-    setTestResults(null);
-    setIsFactDialogOpen(false);
+        definition: {
+          type: "numerical",
+          elements: [{
+            left: "revenue",
+            operator: "-",
+            rightType: "fact",
+            right: "cost_total"
+          }],
+          aggregation: "sum"
+        },
+        aggregation: "sum",
+        created_at: String(Date.now()),
+        updated_at: String(Date.now())
+      };
+      
+      // Set the formula as current
+      setCurrentFormula(newFormula);
+      setEditingDefinition(newFormula.definition as FormulaDefinition);
+      setTestResults(null);
+      
+      toast({
+        title: "Success",
+        description: `Fact "${factFormState.user_friendly_name}" created successfully`,
+      });
+    } catch (error) {
+      console.error("Error creating fact:", error);
+      toast({
+        title: "Error",
+        description: `Failed to create fact: ${(error as Error).message}`,
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+      setIsFactDialogOpen(false);
+    }
   };
 
   // Handle selecting a formula
@@ -138,6 +197,53 @@ export default function Home() {
       if (currentFormula.id === 0) {
         // Create new formula
         savedFormula = await createFormula(formulaToSave);
+        
+        // Check if we need to update the fact record
+        if (createdFactId) {
+          // Create SQL calculation based on the formula definition
+          let calculation = "";
+          
+          if (editingDefinition.type === "numerical") {
+            // Convert numerical formula to SQL
+            calculation = `SELECT `;
+            const elements = editingDefinition.elements || [];
+            
+            if (elements.length === 0) {
+              calculation += `0 AS result FROM sales_data`;
+            } else {
+              // Build the calculation expression
+              const expressionParts = elements.map((element) => {
+                const leftPart = element.left;
+                const operator = element.operator;
+                const rightPart = element.rightType === 'fact' 
+                  ? element.right 
+                  : element.rightValue;
+                
+                return `${leftPart} ${operator} ${rightPart}`;
+              });
+              
+              calculation += `${expressionParts.join(' + ')} AS result FROM sales_data`;
+            }
+          } else if (editingDefinition.type === "categorical") {
+            // Convert categorical formula to SQL
+            const categorical = editingDefinition.categorical;
+            if (categorical) {
+              calculation = `SELECT CASE WHEN ${categorical.condition.fact} ${categorical.condition.operator} ${categorical.condition.value} THEN '${categorical.thenValue}' ELSE '${categorical.elseValue}' END AS result FROM sales_data`;
+            } else {
+              calculation = `SELECT 'Unknown' AS result FROM sales_data`;
+            }
+          }
+          
+          // Update the fact with the new calculation
+          await updateFact(createdFactId, {
+            calculation,
+            user_friendly_name: currentFormula.name
+          });
+          
+          // Set the fact as active
+          await setActiveFact(createdFactId);
+        }
+        
         toast({
           title: "Formula created",
           description: `Formula "${savedFormula.name}" has been created.`,
