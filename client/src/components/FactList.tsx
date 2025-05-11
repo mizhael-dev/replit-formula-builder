@@ -263,7 +263,7 @@ export default function FactList({ onViewVersions }: FactListProps) {
                     </TableCell>
                     <TableCell>
                       {fact.is_active ? (
-                        <Badge variant="success" className="bg-green-100 text-green-800">
+                        <Badge variant="secondary" className="bg-green-100 text-green-800">
                           Active
                         </Badge>
                       ) : (

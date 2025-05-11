@@ -282,19 +282,6 @@ factsRouter.post('/set-active/:factId', async (req: Request, res: Response) => {
       return res.status(404).json({ error: 'Fact not found' });
     }
     
-    // Check if active mapping already exists
-    const [existingMapping] = await db.select()
-      .from(activeMappings)
-      .where(eq(activeMappings.fact_id, factId));
-    
-    if (!existingMapping) {
-      // Create active mapping
-      await db.insert(activeMappings).values({
-        fact_id: factId,
-        created_at: new Date()
-      });
-    }
-    
     // Set the fact as active
     const [updatedFact] = await db.update(facts)
       .set({ is_active: true })

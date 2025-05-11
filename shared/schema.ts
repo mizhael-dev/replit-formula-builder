@@ -64,6 +64,7 @@ export const facts = pgTable("facts", {
   user_friendly_name: varchar("user_friendly_name", { length: 255 }).notNull(),
   calculation: text("calculation").notNull(),
   is_core: boolean("is_core").notNull(),
+  is_active: boolean("is_active").default(false).notNull(),
   created_at: timestamp("created_at").defaultNow().notNull(),
   updated_at: timestamp("updated_at").defaultNow().notNull()
 });
