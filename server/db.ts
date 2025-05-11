@@ -112,9 +112,10 @@ export const initializeDatabase = async () => {
     await db.execute(sql.raw(`
       INSERT INTO facts (id, internal_name, user_friendly_name, calculation, is_core, is_active)
       VALUES 
-        ('1_core_revenue', 'revenue', 'Core Revenue', 'SUM(revenue)', TRUE, TRUE),
-        ('1_core_cost', 'cost', 'Core Cost', 'SUM(cost_total)', TRUE, TRUE),
-        ('1_core_profit', 'profit', 'Core Profit', 'SUM(revenue - cost_total)', TRUE, TRUE)
+        ('1_core_units', 'units', 'Units', 'SUM(units)', TRUE, TRUE),
+        ('1_core_revenue', 'revenue', 'Revenue', 'SUM(revenue)', TRUE, TRUE),
+        ('1_core_cost_per_unit', 'cost_per_unit', 'Cost per Unit', 'AVG(cost_per_unit)', TRUE, TRUE),
+        ('1_core_cost_total', 'cost_total', 'Cost Total', 'SUM(cost_total)', TRUE, TRUE)
     `));
     console.log('Sample core facts inserted');
     
@@ -122,9 +123,10 @@ export const initializeDatabase = async () => {
     await db.execute(sql.raw(`
       INSERT INTO active_mappings (internal_name, fact_id, mapped_by)
       VALUES 
+        ('units', '1_core_units', 'system'),
         ('revenue', '1_core_revenue', 'system'),
-        ('cost', '1_core_cost', 'system'),
-        ('profit', '1_core_profit', 'system')
+        ('cost_per_unit', '1_core_cost_per_unit', 'system'),
+        ('cost_total', '1_core_cost_total', 'system')
     `));
     console.log('Sample active mappings created');
     
