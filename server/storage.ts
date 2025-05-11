@@ -74,20 +74,19 @@ export class DatabaseStorage implements IStorage {
   }
   
   async deleteFormula(id: number): Promise<boolean> {
-    const deleted = await db.delete(formulas).where(eq(formulas.id, id));
-    return !!deleted;
+    const result = await db.delete(formulas).where(eq(formulas.id, id)).returning();
+    return result.length > 0;
   }
   
   // Sales data methods
   async getAllSalesData(): Promise<SalesData[]> {
-    return await db.select().from(salesData);
+    return await db.select().from(salesData).orderBy(salesData.id);
   }
-  
+
   async getSalesDataById(id: number): Promise<SalesData | undefined> {
     const [data] = await db.select().from(salesData).where(eq(salesData.id, id));
     return data;
   }
 }
 
-// Initialize storage
 export const storage = new DatabaseStorage();

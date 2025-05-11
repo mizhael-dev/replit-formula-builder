@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, numeric, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, numeric, jsonb, varchar, timestamp, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -56,6 +56,58 @@ export const insertFormulaSchema = createInsertSchema(formulas).omit({
 
 export type InsertFormula = z.infer<typeof insertFormulaSchema>;
 export type Formula = typeof formulas.$inferSelect;
+
+// Facts table
+export const facts = pgTable("facts", {
+  id: varchar("id", { length: 100 }).primaryKey(),
+  internal_name: varchar("internal_name", { length: 100 }).notNull(),
+  user_friendly_name: varchar("user_friendly_name", { length: 255 }).notNull(),
+  calculation: text("calculation").notNull(),
+  is_core: boolean("is_core").notNull(),
+  created_at: timestamp("created_at").defaultNow().notNull(),
+  updated_at: timestamp("updated_at").defaultNow().notNull()
+});
+
+export const insertFactSchema = createInsertSchema(facts).omit({
+  created_at: true,
+  updated_at: true
+});
+
+export type InsertFact = z.infer<typeof insertFactSchema>;
+export type Fact = typeof facts.$inferSelect;
+
+// Active mappings table
+export const activeMappings = pgTable("active_mappings", {
+  internal_name: varchar("internal_name", { length: 100 }).primaryKey(),
+  fact_id: varchar("fact_id", { length: 100 }).notNull().references(() => facts.id),
+  mapped_at: timestamp("mapped_at").defaultNow().notNull(),
+  mapped_by: varchar("mapped_by", { length: 100 }).notNull()
+});
+
+export const insertActiveMappingSchema = createInsertSchema(activeMappings).omit({
+  mapped_at: true
+});
+
+export type InsertActiveMapping = z.infer<typeof insertActiveMappingSchema>;
+export type ActiveMapping = typeof activeMappings.$inferSelect;
+
+// Fact versions table
+export const factVersions = pgTable("fact_versions", {
+  version_id: serial("version_id").primaryKey(),
+  fact_id: varchar("fact_id", { length: 100 }).notNull().references(() => facts.id),
+  calculation: text("calculation").notNull(),
+  user_friendly_name: varchar("user_friendly_name", { length: 255 }).notNull(),
+  updated_at: timestamp("updated_at").defaultNow().notNull(),
+  updated_by: varchar("updated_by", { length: 100 }).notNull()
+});
+
+export const insertFactVersionSchema = createInsertSchema(factVersions).omit({
+  version_id: true,
+  updated_at: true
+});
+
+export type InsertFactVersion = z.infer<typeof insertFactVersionSchema>;
+export type FactVersion = typeof factVersions.$inferSelect;
 
 // Numerical formula element schema
 export const numericalFormulaElementSchema = z.object({

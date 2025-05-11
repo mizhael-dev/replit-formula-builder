@@ -21,11 +21,17 @@ export const initializeDatabase = async () => {
     try {
       await db.execute(sql.raw('DROP TABLE IF EXISTS sales_data CASCADE'));
       console.log('Dropped existing sales_data table');
+      
+      // Drop the facts-related tables if they exist (in proper order to respect foreign keys)
+      await db.execute(sql.raw('DROP TABLE IF EXISTS fact_versions CASCADE'));
+      await db.execute(sql.raw('DROP TABLE IF EXISTS active_mappings CASCADE'));
+      await db.execute(sql.raw('DROP TABLE IF EXISTS facts CASCADE'));
+      console.log('Dropped existing facts tables');
     } catch (dropError) {
-      console.error('Error dropping sales_data table:', dropError);
+      console.error('Error dropping tables:', dropError);
     }
 
-    // Then re-create the table with the new schema
+    // Re-create sales_data table with the new schema
     try {
       await db.execute(sql.raw(`
         CREATE TABLE IF NOT EXISTS sales_data (
@@ -47,7 +53,49 @@ export const initializeDatabase = async () => {
       console.error('Error creating sales_data table:', createError);
     }
 
-    // Insert the sample data
+    // Create facts table
+    try {
+      await db.execute(sql.raw(`
+        CREATE TABLE IF NOT EXISTS facts (
+          id VARCHAR(100) PRIMARY KEY,
+          internal_name VARCHAR(100) NOT NULL,
+          user_friendly_name VARCHAR(255) NOT NULL,
+          calculation TEXT NOT NULL,
+          is_core BOOLEAN NOT NULL,
+          created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+        )
+      `));
+      console.log('Created facts table');
+
+      // Create active_mappings table
+      await db.execute(sql.raw(`
+        CREATE TABLE IF NOT EXISTS active_mappings (
+          internal_name VARCHAR(100) PRIMARY KEY,
+          fact_id VARCHAR(100) NOT NULL REFERENCES facts(id),
+          mapped_at TIMESTAMP NOT NULL DEFAULT NOW(),
+          mapped_by VARCHAR(100) NOT NULL
+        )
+      `));
+      console.log('Created active_mappings table');
+
+      // Create fact_versions table
+      await db.execute(sql.raw(`
+        CREATE TABLE IF NOT EXISTS fact_versions (
+          version_id SERIAL PRIMARY KEY,
+          fact_id VARCHAR(100) NOT NULL REFERENCES facts(id),
+          calculation TEXT NOT NULL,
+          user_friendly_name VARCHAR(255) NOT NULL,
+          updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
+          updated_by VARCHAR(100) NOT NULL
+        )
+      `));
+      console.log('Created fact_versions table');
+    } catch (createError) {
+      console.error('Error creating facts tables:', createError);
+    }
+
+    // Insert the sample data for sales_data
     await db.execute(sql.raw(`
       INSERT INTO sales_data (product, brand, category, market, week, price_point, units, revenue, cost_per_unit, cost_total)
       VALUES 
@@ -58,6 +106,26 @@ export const initializeDatabase = async () => {
         ('ProductD', 'BrandC', 'CategoryB', 'Market1', 1, 10.00, 1.00, 10.00, 25.00, 25.00)
     `));
     console.log('Sample sales data inserted');
+    
+    // Insert sample core facts
+    await db.execute(sql.raw(`
+      INSERT INTO facts (id, internal_name, user_friendly_name, calculation, is_core)
+      VALUES 
+        ('1_core_revenue', 'revenue', 'Core Revenue', 'SUM(revenue)', TRUE),
+        ('1_core_cost', 'cost', 'Core Cost', 'SUM(cost_total)', TRUE),
+        ('1_core_profit', 'profit', 'Core Profit', 'SUM(revenue - cost_total)', TRUE)
+    `));
+    console.log('Sample core facts inserted');
+    
+    // Set up active mappings for the core facts
+    await db.execute(sql.raw(`
+      INSERT INTO active_mappings (internal_name, fact_id, mapped_by)
+      VALUES 
+        ('revenue', '1_core_revenue', 'system'),
+        ('cost', '1_core_cost', 'system'),
+        ('profit', '1_core_profit', 'system')
+    `));
+    console.log('Sample active mappings created');
     
   } catch (error) {
     console.error('Error initializing database:', error);
