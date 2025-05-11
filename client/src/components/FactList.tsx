@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useFacts } from '@/hooks/useFacts';
 import { 
   Table, 
   TableBody, 
@@ -7,18 +8,27 @@ import {
   TableHeader, 
   TableRow 
 } from '@/components/ui/table';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
-import { 
-  Dialog, 
-  DialogContent, 
-  DialogHeader, 
-  DialogTitle, 
-  DialogFooter 
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+  DialogDescription
 } from '@/components/ui/dialog';
+import {
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle
+} from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useFacts } from '@/hooks/useFacts';
+import { Textarea } from '@/components/ui/textarea';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Badge } from '@/components/ui/badge';
 import { PencilIcon, HistoryIcon, TrashIcon, CheckIcon, StarIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
@@ -43,327 +53,495 @@ export default function FactList({ onViewVersions }: FactListProps) {
   const { 
     facts, 
     isLoading, 
+    error, 
     createFact, 
     updateFact, 
-    deleteFact, 
-    setActiveFact 
+    deleteFact,
+    setActiveFact,
+    isCreating,
+    isUpdating,
+    isDeleting,
+    isSettingActive
   } = useFacts();
   
-  const [selectedFact, setSelectedFact] = useState<Fact | null>(null);
-  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
-
-  // Form states
-  const [formId, setFormId] = useState('');
-  const [formInternalName, setFormInternalName] = useState('');
-  const [formUserFriendlyName, setFormUserFriendlyName] = useState('');
-  const [formCalculation, setFormCalculation] = useState('');
+  const [selectedFact, setSelectedFact] = useState<Fact | null>(null);
   
-  // Filter facts based on search text
-  const filteredFacts = facts?.filter(fact => 
-    fact.internal_name.toLowerCase().includes(filterText.toLowerCase()) || 
-    fact.user_friendly_name.toLowerCase().includes(filterText.toLowerCase())
-  ) || [];
-
-  const handleEditClick = (fact: Fact) => {
-    setSelectedFact(fact);
-    setFormUserFriendlyName(fact.user_friendly_name);
-    setFormCalculation(fact.calculation);
-    setIsEditDialogOpen(true);
+  // Form state
+  const [formState, setFormState] = useState({
+    id: '',
+    internal_name: '',
+    user_friendly_name: '',
+    calculation: '',
+    is_core: false
+  });
+  
+  // Reset form when dialog closes
+  const resetForm = () => {
+    setFormState({
+      id: '',
+      internal_name: '',
+      user_friendly_name: '',
+      calculation: '',
+      is_core: false
+    });
   };
   
+  // Open create dialog
   const handleCreateClick = () => {
-    setFormId('');
-    setFormInternalName('');
-    setFormUserFriendlyName('');
-    setFormCalculation('');
+    resetForm();
     setIsCreateDialogOpen(true);
   };
   
+  // Handle edit click
+  const handleEditClick = (fact: Fact) => {
+    setSelectedFact(fact);
+    setFormState({
+      id: fact.id,
+      internal_name: fact.internal_name,
+      user_friendly_name: fact.user_friendly_name,
+      calculation: fact.calculation,
+      is_core: fact.is_core
+    });
+    setIsEditDialogOpen(true);
+  };
+  
+  // Handle delete click
   const handleDeleteClick = (fact: Fact) => {
     setSelectedFact(fact);
     setIsDeleteDialogOpen(true);
   };
   
+  // Handle set active click
   const handleSetActiveClick = async (fact: Fact) => {
     try {
       await setActiveFact(fact.id);
       toast({
-        title: "Fact activated",
-        description: `${fact.user_friendly_name} is now the active fact for ${fact.internal_name}`
+        title: 'Success',
+        description: `Fact "${fact.user_friendly_name}" is now active.`,
       });
     } catch (error) {
       toast({
-        title: "Error",
-        description: `Failed to set active fact: ${(error as Error).message}`,
-        variant: "destructive"
+        title: 'Error',
+        description: `Failed to set fact as active: ${(error as Error).message}`,
+        variant: 'destructive'
       });
     }
   };
   
-  const handleEditSubmit = async () => {
+  // Handle create form submit
+  const handleCreateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await createFact({
+        id: formState.id,
+        internal_name: formState.internal_name,
+        user_friendly_name: formState.user_friendly_name,
+        calculation: formState.calculation,
+        is_core: formState.is_core
+      });
+      setIsCreateDialogOpen(false);
+      resetForm();
+      toast({
+        title: 'Success',
+        description: 'Fact created successfully!'
+      });
+    } catch (error) {
+      toast({
+        title: 'Error',
+        description: `Failed to create fact: ${(error as Error).message}`,
+        variant: 'destructive'
+      });
+    }
+  };
+  
+  // Handle edit form submit
+  const handleEditSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
     if (!selectedFact) return;
     
     try {
       await updateFact(selectedFact.id, {
-        user_friendly_name: formUserFriendlyName,
-        calculation: formCalculation
+        user_friendly_name: formState.user_friendly_name,
+        calculation: formState.calculation,
+        updated_by: 'system'
       });
-      
       setIsEditDialogOpen(false);
+      resetForm();
       toast({
-        title: "Fact updated",
-        description: `${formUserFriendlyName} has been updated successfully`
+        title: 'Success',
+        description: 'Fact updated successfully!'
       });
     } catch (error) {
       toast({
-        title: "Error",
+        title: 'Error',
         description: `Failed to update fact: ${(error as Error).message}`,
-        variant: "destructive"
+        variant: 'destructive'
       });
     }
   };
   
-  const handleCreateSubmit = async () => {
-    // Generate ID based on the internal name if not provided
-    const id = formId || `${Date.now().toString().substring(7)}_${formInternalName}`;
-    
-    try {
-      await createFact({
-        id,
-        internal_name: formInternalName,
-        user_friendly_name: formUserFriendlyName,
-        calculation: formCalculation,
-        is_core: false
-      });
-      
-      setIsCreateDialogOpen(false);
-      toast({
-        title: "Fact created",
-        description: `${formUserFriendlyName} has been created successfully`
-      });
-    } catch (error) {
-      toast({
-        title: "Error",
-        description: `Failed to create fact: ${(error as Error).message}`,
-        variant: "destructive"
-      });
-    }
-  };
-  
-  const handleDeleteSubmit = async () => {
+  // Handle delete confirm
+  const handleDeleteConfirm = async () => {
     if (!selectedFact) return;
     
     try {
       await deleteFact(selectedFact.id);
       setIsDeleteDialogOpen(false);
       toast({
-        title: "Fact deleted",
-        description: `${selectedFact.user_friendly_name} has been deleted`
+        title: 'Success',
+        description: 'Fact deleted successfully!'
       });
     } catch (error) {
       toast({
-        title: "Error",
+        title: 'Error',
         description: `Failed to delete fact: ${(error as Error).message}`,
-        variant: "destructive"
+        variant: 'destructive'
       });
     }
   };
   
-  if (isLoading) {
-    return <div className="text-center p-4">Loading facts...</div>;
-  }
+  // Filter facts based on search text
+  const filteredFacts = facts ? 
+    [...facts].filter(fact => 
+      fact.internal_name.toLowerCase().includes(filterText.toLowerCase()) ||
+      fact.user_friendly_name.toLowerCase().includes(filterText.toLowerCase())
+    ) : 
+    [];
   
   return (
     <div className="container mx-auto py-4">
       <div className="flex justify-between items-center mb-4">
-        <h2 className="text-2xl font-bold">Facts Management</h2>
-        <Button onClick={handleCreateClick}>+ New Fact</Button>
+        <h2 className="text-2xl font-bold">Facts</h2>
+        <Button onClick={handleCreateClick}>Create New Fact</Button>
       </div>
       
       <div className="mb-4">
         <Input
-          placeholder="Filter by name..."
+          placeholder="Filter facts..."
           value={filterText}
           onChange={(e) => setFilterText(e.target.value)}
-          className="max-w-sm"
+          className="max-w-md"
         />
       </div>
       
-      <div className="rounded-md border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>ID</TableHead>
-              <TableHead>Internal Name</TableHead>
-              <TableHead>User-Friendly Name</TableHead>
-              <TableHead>Calculation</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filteredFacts.length === 0 ? (
+      {isLoading ? (
+        <div className="text-center p-4">Loading facts...</div>
+      ) : error ? (
+        <div className="text-center text-red-500 p-4">Error loading facts: {String(error)}</div>
+      ) : (
+        <div className="rounded-md border">
+          <Table>
+            <TableHeader>
               <TableRow>
-                <TableCell colSpan={6} className="text-center">
-                  No facts found. Create a new fact to get started.
-                </TableCell>
+                <TableHead>ID</TableHead>
+                <TableHead>Internal Name</TableHead>
+                <TableHead>Display Name</TableHead>
+                <TableHead>Calculation</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead>Actions</TableHead>
               </TableRow>
-            ) : (
-              filteredFacts.map((fact) => (
-                <TableRow key={fact.id}>
-                  <TableCell className="font-mono text-xs">{fact.id}</TableCell>
-                  <TableCell>{fact.internal_name}</TableCell>
-                  <TableCell>{fact.user_friendly_name}</TableCell>
-                  <TableCell className="font-mono text-xs">{fact.calculation}</TableCell>
-                  <TableCell>
-                    <div className="flex gap-2">
-                      {fact.is_core && (
-                        <Badge variant="secondary">Core</Badge>
-                      )}
-                      {fact.is_active && (
-                        <Badge variant="default">Active</Badge>
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex gap-2">
-                      <Button 
-                        variant="outline" 
-                        size="icon" 
-                        onClick={() => handleEditClick(fact)}
-                        disabled={fact.is_core}
-                      >
-                        <PencilIcon className="h-4 w-4" />
-                      </Button>
-                      <Button 
-                        variant="outline" 
-                        size="icon" 
-                        onClick={() => handleDeleteClick(fact)}
-                        disabled={fact.is_core}
-                      >
-                        <TrashIcon className="h-4 w-4" />
-                      </Button>
-                      {!fact.is_active && (
-                        <Button 
-                          variant="outline" 
-                          size="icon" 
-                          onClick={() => handleSetActiveClick(fact)}
-                        >
-                          <StarIcon className="h-4 w-4" />
-                        </Button>
-                      )}
-                    </div>
+            </TableHeader>
+            <TableBody>
+              {filteredFacts.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={7} className="text-center">
+                    No facts found.
                   </TableCell>
                 </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
-      
-      {/* Edit Fact Dialog */}
-      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Edit Fact</DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid gap-2">
-              <Label htmlFor="edit-user-friendly-name">User-Friendly Name</Label>
-              <Input 
-                id="edit-user-friendly-name" 
-                value={formUserFriendlyName}
-                onChange={(e) => setFormUserFriendlyName(e.target.value)}
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="edit-calculation">Calculation</Label>
-              <Input 
-                id="edit-calculation" 
-                value={formCalculation}
-                onChange={(e) => setFormCalculation(e.target.value)}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsEditDialogOpen(false)}>Cancel</Button>
-            <Button onClick={handleEditSubmit}>Save Changes</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+              ) : (
+                filteredFacts.map(fact => (
+                  <TableRow key={fact.id}>
+                    <TableCell className="font-mono text-xs">{fact.id}</TableCell>
+                    <TableCell>{fact.internal_name}</TableCell>
+                    <TableCell>{fact.user_friendly_name}</TableCell>
+                    <TableCell className="font-mono text-xs max-w-[200px] truncate">
+                      {fact.calculation}
+                    </TableCell>
+                    <TableCell>
+                      {fact.is_active ? (
+                        <Badge variant="success" className="bg-green-100 text-green-800">
+                          Active
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="bg-gray-100 text-gray-800">
+                          Inactive
+                        </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {fact.is_core ? (
+                        <Badge variant="secondary" className="bg-blue-100 text-blue-800">
+                          <StarIcon className="h-3 w-3 mr-1" />
+                          Core
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline">Custom</Badge>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex gap-2">
+                        <Button 
+                          variant="outline" 
+                          size="icon"
+                          title="Edit"
+                          onClick={() => handleEditClick(fact)}
+                        >
+                          <PencilIcon className="h-4 w-4" />
+                        </Button>
+                        <Button 
+                          variant="outline" 
+                          size="icon"
+                          title="View History"
+                          onClick={() => onViewVersions(fact.id)}
+                        >
+                          <HistoryIcon className="h-4 w-4" />
+                        </Button>
+                        {!fact.is_active && (
+                          <Button 
+                            variant="outline" 
+                            size="icon"
+                            className="text-green-600"
+                            title="Set Active"
+                            onClick={() => handleSetActiveClick(fact)}
+                            disabled={isSettingActive}
+                          >
+                            <CheckIcon className="h-4 w-4" />
+                          </Button>
+                        )}
+                        {!fact.is_core && (
+                          <Button 
+                            variant="outline"
+                            size="icon"
+                            className="text-red-600"
+                            title="Delete"
+                            onClick={() => handleDeleteClick(fact)}
+                          >
+                            <TrashIcon className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      )}
       
       {/* Create Fact Dialog */}
       <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Create New Fact</DialogTitle>
+            <DialogDescription>
+              Create a new fact that can be used in formula calculations.
+            </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid gap-2">
-              <Label htmlFor="create-id">ID (optional)</Label>
-              <Input 
-                id="create-id" 
-                placeholder="e.g., 11_edited_revenue" 
-                value={formId}
-                onChange={(e) => setFormId(e.target.value)}
-              />
-              <p className="text-xs text-gray-500">
-                Leave blank to auto-generate based on internal name
-              </p>
+          
+          <form onSubmit={handleCreateSubmit}>
+            <div className="grid gap-4 py-4">
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="id" className="text-right">
+                  ID
+                </Label>
+                <Input
+                  id="id"
+                  value={formState.id}
+                  onChange={(e) => setFormState({...formState, id: e.target.value})}
+                  className="col-span-3"
+                  required
+                />
+              </div>
+              
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="internal_name" className="text-right">
+                  Internal Name
+                </Label>
+                <Input
+                  id="internal_name"
+                  value={formState.internal_name}
+                  onChange={(e) => setFormState({...formState, internal_name: e.target.value})}
+                  className="col-span-3"
+                  required
+                />
+              </div>
+              
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="user_friendly_name" className="text-right">
+                  Display Name
+                </Label>
+                <Input
+                  id="user_friendly_name"
+                  value={formState.user_friendly_name}
+                  onChange={(e) => setFormState({...formState, user_friendly_name: e.target.value})}
+                  className="col-span-3"
+                  required
+                />
+              </div>
+              
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="calculation" className="text-right">
+                  Calculation
+                </Label>
+                <Textarea
+                  id="calculation"
+                  value={formState.calculation}
+                  onChange={(e) => setFormState({...formState, calculation: e.target.value})}
+                  className="col-span-3"
+                  rows={4}
+                  required
+                />
+              </div>
+              
+              <div className="grid grid-cols-4 items-center gap-4">
+                <div className="text-right">
+                  <Label htmlFor="is_core" className="mr-2">
+                    Core Fact
+                  </Label>
+                </div>
+                <div className="col-span-3">
+                  <Checkbox
+                    id="is_core"
+                    checked={formState.is_core}
+                    onCheckedChange={(checked) => 
+                      setFormState({...formState, is_core: checked === true})
+                    }
+                  />
+                </div>
+              </div>
             </div>
-            <div className="grid gap-2">
-              <Label htmlFor="create-internal-name">Internal Name</Label>
-              <Input 
-                id="create-internal-name" 
-                placeholder="e.g., revenue" 
-                value={formInternalName}
-                onChange={(e) => setFormInternalName(e.target.value)}
-                required
-              />
+            
+            <DialogFooter>
+              <Button 
+                type="button" 
+                variant="outline" 
+                onClick={() => setIsCreateDialogOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isCreating}>
+                {isCreating ? "Creating..." : "Create Fact"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      
+      {/* Edit Fact Dialog */}
+      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Fact</DialogTitle>
+            <DialogDescription>
+              Update the fact details.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <form onSubmit={handleEditSubmit}>
+            <div className="grid gap-4 py-4">
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="edit-id" className="text-right">
+                  ID
+                </Label>
+                <Input
+                  id="edit-id"
+                  value={formState.id}
+                  className="col-span-3"
+                  disabled
+                />
+              </div>
+              
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="edit-internal-name" className="text-right">
+                  Internal Name
+                </Label>
+                <Input
+                  id="edit-internal-name"
+                  value={formState.internal_name}
+                  className="col-span-3"
+                  disabled
+                />
+              </div>
+              
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="edit-display-name" className="text-right">
+                  Display Name
+                </Label>
+                <Input
+                  id="edit-display-name"
+                  value={formState.user_friendly_name}
+                  onChange={(e) => setFormState({...formState, user_friendly_name: e.target.value})}
+                  className="col-span-3"
+                  required
+                />
+              </div>
+              
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="edit-calculation" className="text-right">
+                  Calculation
+                </Label>
+                <Textarea
+                  id="edit-calculation"
+                  value={formState.calculation}
+                  onChange={(e) => setFormState({...formState, calculation: e.target.value})}
+                  className="col-span-3"
+                  rows={4}
+                  required
+                />
+              </div>
             </div>
-            <div className="grid gap-2">
-              <Label htmlFor="create-user-friendly-name">User-Friendly Name</Label>
-              <Input 
-                id="create-user-friendly-name" 
-                placeholder="e.g., Adjusted Revenue" 
-                value={formUserFriendlyName}
-                onChange={(e) => setFormUserFriendlyName(e.target.value)}
-                required
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="create-calculation">Calculation</Label>
-              <Input 
-                id="create-calculation" 
-                placeholder="e.g., SUM(revenue) - tax" 
-                value={formCalculation}
-                onChange={(e) => setFormCalculation(e.target.value)}
-                required
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsCreateDialogOpen(false)}>Cancel</Button>
-            <Button onClick={handleCreateSubmit} disabled={!formInternalName || !formUserFriendlyName || !formCalculation}>Create Fact</Button>
-          </DialogFooter>
+            
+            <DialogFooter>
+              <Button 
+                type="button" 
+                variant="outline" 
+                onClick={() => setIsEditDialogOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isUpdating}>
+                {isUpdating ? "Saving..." : "Save Changes"}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
       
       {/* Delete Confirmation Dialog */}
       <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Confirm Deletion</DialogTitle>
+            <DialogTitle>Confirm Delete</DialogTitle>
           </DialogHeader>
-          <p>
-            Are you sure you want to delete the fact "{selectedFact?.user_friendly_name}"? 
-            This action cannot be undone.
-          </p>
+          
+          <div className="py-4">
+            <p>
+              Are you sure you want to delete the fact "{selectedFact?.user_friendly_name}"?
+              This action cannot be undone.
+            </p>
+          </div>
+          
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsDeleteDialogOpen(false)}>Cancel</Button>
-            <Button variant="destructive" onClick={handleDeleteSubmit}>Delete</Button>
+            <Button 
+              type="button" 
+              variant="outline" 
+              onClick={() => setIsDeleteDialogOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button 
+              type="button" 
+              variant="destructive" 
+              onClick={handleDeleteConfirm}
+              disabled={isDeleting}
+            >
+              {isDeleting ? "Deleting..." : "Delete"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

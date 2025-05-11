@@ -11,7 +11,7 @@ import {
 } from "@shared/schema";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
-import factsRouter from "./routes/facts";
+import { factsRouter } from "./routes/facts";
 
 // Initialize database with sample data
 initializeDatabase().catch(console.error);
