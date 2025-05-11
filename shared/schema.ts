@@ -21,12 +21,15 @@ export type User = typeof users.$inferSelect;
 export const salesData = pgTable("sales_data", {
   id: serial("id").primaryKey(),
   product: text("product").notNull(),
+  brand: text("brand").notNull(),
+  category: text("category").notNull(),
   market: text("market").notNull(),
   week: integer("week").notNull(),
   price_point: numeric("price_point", { precision: 10, scale: 2 }).notNull(),
-  revenue: numeric("revenue").notNull(),
-  cost: numeric("cost").notNull(),
   units: numeric("units").notNull(),
+  revenue: numeric("revenue").notNull(),
+  cost_per_unit: numeric("cost_per_unit").notNull(),
+  cost_total: numeric("cost_total").notNull(),
 });
 
 export const insertSalesDataSchema = createInsertSchema(salesData).omit({

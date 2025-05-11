@@ -383,7 +383,7 @@ async function getDrillDownData(definition: FormulaDefinition): Promise<any[]> {
       // Get raw data with formula applied to each row
       const query = `
         SELECT 
-          id, product, market, week, price_point, revenue, cost, units,
+          id, product, brand, category, market, week, price_point, units, revenue, cost_per_unit, cost_total,
           (${expression}) AS formula_result
         FROM 
           sales_data
