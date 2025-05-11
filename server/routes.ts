@@ -211,7 +211,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const sqlQuery = await generateSqlFromDefinition(definition);
       
       // Generate Scala code
-      const scalaCode = generateScalaCode(sqlQuery, name || 'formula');
+      const scalaCode = await generateScalaCode(sqlQuery, name || 'formula');
       
       res.json({ scalaCode });
     } catch (error) {
@@ -239,7 +239,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const drillDownDetails = await getDrillDownData(definition);
       
       // Generate Scala code
-      const scalaCode = generateScalaCode(sqlQuery, name || 'formula');
+      const scalaCode = await generateScalaCode(sqlQuery, name || 'formula');
       
       res.json({
         results,
@@ -379,7 +379,7 @@ function generateCategoricalSql(
 }
 
 // Generate Scala code for Spark SQL
-function generateScalaCode(sqlQuery: string, formulaName: string): string {
+async function generateScalaCode(sqlQuery: string, formulaName: string): Promise<string> {
   // Sanitize formula name for variable name
   const variableName = formulaName.toLowerCase().replace(/[^a-z0-9]/g, '_');
   
@@ -420,6 +420,16 @@ async function getDrillDownData(definition: FormulaDefinition): Promise<any[]> {
     // For drill-down, we'll get the raw sales data with the formula applied to each row
     const { type, elements, categorical } = definition;
     
+    // Get all active facts to resolve references
+    const factsResult = await storage.getAllActiveFacts();
+    const activeFacts = factsResult || [];
+    
+    // Create a mapping of internal name to active fact ID
+    const activeFactMap = new Map<string, string>();
+    activeFacts.forEach(fact => {
+      activeFactMap.set(fact.internal_name, fact.id);
+    });
+    
     if (type === 'numerical' && elements && elements.length > 0) {
       // Build expression for each row
       let expression = '';
@@ -427,7 +437,11 @@ async function getDrillDownData(definition: FormulaDefinition): Promise<any[]> {
       elements.forEach((element, index) => {
         if (index === 0) {
           // First element
-          expression = element.left;
+          // Use leftFactId if specified, or lookup the active fact ID for this internal name
+          const factRef = (element as any).leftFactId || 
+            (activeFactMap && element.left && activeFactMap.get(element.left)) || 
+            element.left;
+          expression = factRef;
         } else {
           // Use the result of previous calculations
           expression = `(${expression})`;
@@ -438,7 +452,11 @@ async function getDrillDownData(definition: FormulaDefinition): Promise<any[]> {
         
         // Add right operand
         if (element.rightType === 'fact') {
-          expression += element.right;
+          // Use rightFactId if specified, or lookup the active fact ID for this internal name
+          const factRef = (element as any).rightFactId || 
+            (activeFactMap && element.right && activeFactMap.get(element.right)) || 
+            element.right;
+          expression += factRef;
         } else {
           // For constants, use the numeric value
           expression += element.rightValue ? element.rightValue.toString() : '0';
