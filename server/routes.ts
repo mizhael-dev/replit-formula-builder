@@ -208,7 +208,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       // Generate SQL first
-      const sqlQuery = generateSqlFromDefinition(definition);
+      const sqlQuery = await generateSqlFromDefinition(definition);
       
       // Generate Scala code
       const scalaCode = generateScalaCode(sqlQuery, name || 'formula');
@@ -230,7 +230,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       // Generate SQL
-      const sqlQuery = generateSqlFromDefinition(definition);
+      const sqlQuery = await generateSqlFromDefinition(definition);
       
       // Execute SQL
       const results = await executeRawSql(sqlQuery);

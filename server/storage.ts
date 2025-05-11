@@ -1,7 +1,8 @@
 import { 
   users, type User, type InsertUser,
   formulas, type Formula, type InsertFormula,
-  salesData, type SalesData
+  salesData, type SalesData,
+  facts, type Fact
 } from "@shared/schema";
 import { db } from "./db";
 import { eq } from "drizzle-orm";
@@ -89,6 +90,15 @@ export class DatabaseStorage implements IStorage {
   async getSalesDataById(id: number): Promise<SalesData | undefined> {
     const [data] = await db.select().from(salesData).where(eq(salesData.id, id));
     return data;
+  }
+
+  // Get all active facts
+  async getAllActiveFacts(): Promise<any[]> {
+    // Get all facts that are active
+    return await db
+      .select()
+      .from(facts)
+      .where(eq(facts.is_active, true));
   }
 }
 
