@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useToast } from "@/hooks/use-toast";
 import FormulaList from "@/components/FormulaList";
 import FormulaBuilder from "@/components/FormulaBuilder";
@@ -9,6 +9,18 @@ import { Formula, FormulaDefinition } from "@/types/formula";
 import { useFormulas } from "@/hooks/useFormulas";
 import { Button } from "@/components/ui/button";
 import { MenuIcon } from "lucide-react";
+import { useLocation } from "wouter";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+  DialogDescription
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 
 export default function Home() {
   const { toast } = useToast();
@@ -17,6 +29,13 @@ export default function Home() {
   const [editingDefinition, setEditingDefinition] = useState<FormulaDefinition | null>(null);
   const [testResults, setTestResults] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isFactDialogOpen, setIsFactDialogOpen] = useState(false);
+  const [factFormState, setFactFormState] = useState({
+    internal_name: '',
+    user_friendly_name: '',
+    is_core: false
+  });
+  const [location, setLocation] = useLocation();
 
   const { 
     formulas, 
@@ -26,13 +45,47 @@ export default function Home() {
     deleteFormula,
     testFormula
   } = useFormulas();
+  
+  // Check if we need to open the fact creation dialog
+  useEffect(() => {
+    if (location.includes('createFact=true')) {
+      setIsFactDialogOpen(true);
+      
+      // Clear the URL parameter
+      const baseUrl = location.split('?')[0];
+      setLocation(baseUrl, { replace: true });
+    }
+  }, [location, setLocation]);
 
   // Handle creating a new formula
   const handleNewFormula = () => {
-    // Default new formula
+    // Open the fact creation dialog
+    setFactFormState({
+      internal_name: '',
+      user_friendly_name: '',
+      is_core: false
+    });
+    setIsFactDialogOpen(true);
+  };
+  
+  // Handle fact dialog close
+  const handleFactDialogClose = () => {
+    setIsFactDialogOpen(false);
+  };
+  
+  // Handle fact form submission
+  const handleFactSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    // Generate fact ID
+    const factType = factFormState.is_core ? 'core' : 'edited';
+    const nextId = Math.max(0, ...(formulas?.map(f => parseInt(f.id.toString())) || [0])) + 1;
+    const factId = `${nextId}_${factType}_${factFormState.internal_name}`;
+    
+    // Create the new formula with fact information
     const newFormula: Formula = {
       id: 0, // Will be set by the server
-      name: "New Formula",
+      name: factFormState.user_friendly_name,
       type: "numerical",
       definition: {
         type: "numerical",
@@ -52,6 +105,7 @@ export default function Home() {
     setCurrentFormula(newFormula);
     setEditingDefinition(newFormula.definition as FormulaDefinition);
     setTestResults(null);
+    setIsFactDialogOpen(false);
   };
 
   // Handle selecting a formula
@@ -184,6 +238,83 @@ export default function Home() {
 
   return (
     <div className="flex h-screen overflow-hidden">
+      {/* Fact Creation Dialog */}
+      <Dialog open={isFactDialogOpen} onOpenChange={setIsFactDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Create New Fact</DialogTitle>
+            <DialogDescription>
+              Enter the details for your new fact. The ID will be generated automatically.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <form onSubmit={handleFactSubmit}>
+            <div className="grid gap-4 py-4">
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="internal_name" className="text-right">
+                  Internal Name
+                </Label>
+                <Input
+                  id="internal_name"
+                  value={factFormState.internal_name}
+                  onChange={(e) => setFactFormState({...factFormState, internal_name: e.target.value})}
+                  className="col-span-3"
+                  required
+                  placeholder="e.g. revenue_per_unit"
+                />
+              </div>
+              
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="user_friendly_name" className="text-right">
+                  Display Name
+                </Label>
+                <Input
+                  id="user_friendly_name"
+                  value={factFormState.user_friendly_name}
+                  onChange={(e) => setFactFormState({...factFormState, user_friendly_name: e.target.value})}
+                  className="col-span-3"
+                  required
+                  placeholder="e.g. Revenue Per Unit"
+                />
+              </div>
+              
+              <div className="grid grid-cols-4 items-center gap-4">
+                <div className="text-right">
+                  <Label htmlFor="is_core" className="mr-2">
+                    Core Fact
+                  </Label>
+                </div>
+                <div className="col-span-3">
+                  <Checkbox
+                    id="is_core"
+                    checked={factFormState.is_core}
+                    onCheckedChange={(checked) => 
+                      setFactFormState({...factFormState, is_core: checked === true})
+                    }
+                  />
+                  <Label htmlFor="is_core" className="ml-2">
+                    Mark as core fact
+                  </Label>
+                </div>
+              </div>
+            </div>
+            
+            <DialogFooter>
+              <Button 
+                type="button" 
+                variant="outline" 
+                onClick={handleFactDialogClose}
+              >
+                Cancel
+              </Button>
+              <Button type="submit">
+                Create Formula
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      
       {/* Sidebar */}
       <div className={`${sidebarVisible ? 'w-64' : 'w-0 hidden'} bg-white shadow-md md:block transition-all duration-300`}>
         <div className="p-4 border-b">

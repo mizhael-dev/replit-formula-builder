@@ -31,6 +31,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import { PencilIcon, HistoryIcon, TrashIcon, CheckIcon, StarIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { useLocation } from 'wouter';
 
 interface Fact {
   id: string;
@@ -50,6 +51,7 @@ interface FactListProps {
 export default function FactList({ onViewVersions }: FactListProps) {
   const { toast } = useToast();
   const [filterText, setFilterText] = useState('');
+  const [, navigate] = useLocation();
   const { 
     facts, 
     isLoading, 
@@ -89,10 +91,9 @@ export default function FactList({ onViewVersions }: FactListProps) {
     });
   };
   
-  // Open create dialog
+  // Navigate to formulas page with create new formula
   const handleCreateClick = () => {
-    resetForm();
-    setIsCreateDialogOpen(true);
+    navigate('/?createFact=true');
   };
   
   // Handle edit click
