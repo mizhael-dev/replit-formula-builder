@@ -1,4 +1,4 @@
-import type { Express, Request, Response } from "express";
+import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { db } from "./db";
@@ -11,6 +11,7 @@ import {
 } from "@shared/schema";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
+import factsRouter from "./routes/facts";
 
 // Initialize database with sample data
 initializeDatabase().catch(console.error);
@@ -18,6 +19,9 @@ initializeDatabase().catch(console.error);
 export async function registerRoutes(app: Express): Promise<Server> {
   // API routes
   const apiRouter = app.route('/api');
+  
+  // Register facts router
+  app.use('/api/facts', factsRouter);
   
   // Get all formulas
   app.get('/api/formulas', async (_req: Request, res: Response) => {
