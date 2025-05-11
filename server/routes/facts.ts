@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { storage } from '../storage';
 import { db } from '../db';
 import { facts, factVersions, activeMappings } from '@shared/schema';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, not } from 'drizzle-orm';
 
 export const factsRouter = Router();
 
@@ -294,11 +294,39 @@ factsRouter.post('/set-active/:factId', async (req: Request, res: Response) => {
       return res.status(404).json({ error: 'Fact not found' });
     }
     
-    // Set the fact as active
+    // First, deactivate all other facts with the same internal name
+    await db.update(facts)
+      .set({ is_active: false })
+      .where(
+        and(
+          eq(facts.internal_name, fact.internal_name),
+          not(eq(facts.id, factId))
+        )
+      );
+    
+    // Then, set this fact as active
     const [updatedFact] = await db.update(facts)
       .set({ is_active: true })
       .where(eq(facts.id, factId))
       .returning();
+    
+    // Update the active mapping for this internal name
+    await db.delete(activeMappings)
+      .where(eq(activeMappings.internal_name, fact.internal_name));
+      
+    await db.insert(activeMappings)
+      .values({
+        internal_name: fact.internal_name,
+        fact_id: factId,
+        mapped_by: 'system'
+      })
+      .onConflictDoUpdate({
+        target: activeMappings.internal_name,
+        set: {
+          fact_id: factId,
+          mapped_at: new Date()
+        }
+      });
     
     res.json(updatedFact);
   } catch (error) {
