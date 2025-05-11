@@ -114,9 +114,11 @@ export type FactVersion = typeof factVersions.$inferSelect;
 // Numerical formula element schema
 export const numericalFormulaElementSchema = z.object({
   left: z.string(),
+  leftFactId: z.string().optional(), // Store the specific fact ID being used
   operator: z.enum(["+", "-", "*", "/"]),
   rightType: z.enum(["fact", "constant"]),
   right: z.string().optional(),
+  rightFactId: z.string().optional(), // Store the specific fact ID being used
   rightValue: z.number().optional(),
 });
 

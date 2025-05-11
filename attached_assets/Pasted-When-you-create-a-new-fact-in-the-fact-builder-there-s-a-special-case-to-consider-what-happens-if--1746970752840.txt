@@ -1,0 +1,29 @@
+When you create a new fact in the fact builder, there’s a special case to consider: what happens if the calculation for this new fact references the same internal name as the fact itself? Here’s how the system handles it and what it means for you.
+
+The Rule
+If the calculation for a new fact uses the same internal name as the fact being created, the fact builder will step in and ask you to provide a specific fact ID instead of using the internal name in the calculation. This is an exception that only applies when the internal name of the new fact matches the internal name referenced in the calculation.
+
+Example
+You’re creating a new fact with:
+Internal Name: units
+Calculation: units * 1.2
+Since the calculation references units, which is the same as the internal name of the new fact, the system will detect this and prompt you:
+"The calculation references 'units', which is the same as the internal name. Please specify a fact ID for 'units' in the calculation."
+You then select a specific fact ID, such as 1_core_units (representing an existing fact with the internal name units).
+The final calculation becomes: 1_core_units * 1.2.
+What This Means
+Fact IDs in Formulas: After you provide a fact ID, the calculation will include that specific ID (e.g., 1_core_units * 1.2) rather than the internal name (units * 1.2). This makes the formula point directly to a particular fact.
+No Auto-Updates: Unlike calculations that use internal names (which automatically use the active fact for that name), a calculation with a fact ID is fixed. If a different fact becomes active for the internal name units, your calculation won’t update to use it—it stays tied to the fact ID you chose (e.g., 1_core_units).
+Why This Happens: This rule prevents circular dependencies. If the system allowed units = units * 1.2 without clarification, it would create a loop where the fact tries to define itself, which isn’t possible.
+When This Doesn’t Apply
+If the internal name of the new fact is different from the one in the calculation, this exception doesn’t kick in. For example:
+
+Internal Name: adjusted_units
+Calculation: units * 1.2
+Here, adjusted_units ≠ units, so the system won’t ask for a fact ID. The calculation will use the active fact for units as usual, and it will auto-update if the active fact for units changes.
+Why It’s Useful
+Avoids Confusion: By asking for a fact ID, the system ensures your calculation is clear and won’t accidentally loop back on itself.
+Gives You Control: You decide exactly which fact to reference, making the behavior predictable.
+Keeps Things Simple: The prompt guides you through the process, so you don’t need to guess how to fix it.
+Summary
+If your new fact’s calculation references its own internal name (e.g., units in both the name and the formula), the fact builder will ask you to pick a specific fact ID to use instead. This results in a formula with a fact ID (like 1_core_units * 1.2), which won’t auto-update if another fact becomes active for that internal name. This exception only applies in this specific case—to keep your facts logical and free of circular dependencies.
