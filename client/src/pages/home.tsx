@@ -1,0 +1,335 @@
+import { useState } from "react";
+import { useToast } from "@/hooks/use-toast";
+import FormulaList from "@/components/FormulaList";
+import FormulaBuilder from "@/components/FormulaBuilder";
+import ResultsPanel from "@/components/ResultsPanel";
+import GeneratedCodePanel from "@/components/GeneratedCodePanel";
+import FormulaSummary from "@/components/FormulaSummary";
+import { Formula, FormulaDefinition } from "@/types/formula";
+import { useFormulas } from "@/hooks/useFormulas";
+import { Button } from "@/components/ui/button";
+import { MenuIcon } from "lucide-react";
+
+export default function Home() {
+  const { toast } = useToast();
+  const [sidebarVisible, setSidebarVisible] = useState(true);
+  const [currentFormula, setCurrentFormula] = useState<Formula | null>(null);
+  const [editingDefinition, setEditingDefinition] = useState<FormulaDefinition | null>(null);
+  const [testResults, setTestResults] = useState<any>(null);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const { 
+    formulas, 
+    isLoading: formulasLoading, 
+    createFormula,
+    updateFormula,
+    deleteFormula,
+    testFormula
+  } = useFormulas();
+
+  // Handle creating a new formula
+  const handleNewFormula = () => {
+    // Default new formula
+    const newFormula: Formula = {
+      id: 0, // Will be set by the server
+      name: "New Formula",
+      type: "numerical",
+      definition: {
+        type: "numerical",
+        elements: [{
+          left: "revenue",
+          operator: "-",
+          rightType: "fact",
+          right: "cost"
+        }],
+        aggregation: "sum"
+      },
+      aggregation: "sum",
+      created_at: Date.now(),
+      updated_at: Date.now()
+    };
+    
+    setCurrentFormula(newFormula);
+    setEditingDefinition(newFormula.definition as FormulaDefinition);
+    setTestResults(null);
+  };
+
+  // Handle selecting a formula
+  const handleSelectFormula = (formula: Formula) => {
+    setCurrentFormula(formula);
+    setEditingDefinition(formula.definition as FormulaDefinition);
+    setTestResults(null);
+  };
+
+  // Handle saving a formula
+  const handleSaveFormula = async () => {
+    if (!currentFormula || !editingDefinition) return;
+
+    setIsLoading(true);
+    try {
+      const formulaToSave = {
+        ...currentFormula,
+        definition: editingDefinition,
+        aggregation: editingDefinition.aggregation
+      };
+
+      let savedFormula;
+      if (currentFormula.id === 0) {
+        // Create new formula
+        savedFormula = await createFormula(formulaToSave);
+        toast({
+          title: "Formula created",
+          description: `Formula "${savedFormula.name}" has been created.`,
+        });
+      } else {
+        // Update existing formula
+        savedFormula = await updateFormula(currentFormula.id, formulaToSave);
+        toast({
+          title: "Formula updated",
+          description: `Formula "${savedFormula.name}" has been updated.`,
+        });
+      }
+
+      setCurrentFormula(savedFormula);
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: `Failed to save formula: ${(error as Error).message}`,
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Handle deleting a formula
+  const handleDeleteFormula = async (id: number) => {
+    if (window.confirm("Are you sure you want to delete this formula?")) {
+      try {
+        await deleteFormula(id);
+        toast({
+          title: "Formula deleted",
+          description: "The formula has been deleted.",
+        });
+        
+        // Clear current formula if it was deleted
+        if (currentFormula && currentFormula.id === id) {
+          setCurrentFormula(null);
+          setEditingDefinition(null);
+          setTestResults(null);
+        }
+      } catch (error) {
+        toast({
+          title: "Error",
+          description: `Failed to delete formula: ${(error as Error).message}`,
+          variant: "destructive",
+        });
+      }
+    }
+  };
+
+  // Handle testing a formula
+  const handleTestFormula = async () => {
+    if (!currentFormula || !editingDefinition) return;
+
+    setIsLoading(true);
+    try {
+      const results = await testFormula(currentFormula.name, editingDefinition);
+      setTestResults(results);
+      toast({
+        title: "Formula tested",
+        description: "The formula has been tested successfully.",
+      });
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: `Failed to test formula: ${(error as Error).message}`,
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Handle formula definition changes
+  const handleFormulaChange = (definition: FormulaDefinition) => {
+    setEditingDefinition(definition);
+    if (currentFormula) {
+      setCurrentFormula({
+        ...currentFormula,
+        type: definition.type,
+        definition,
+        aggregation: definition.aggregation
+      });
+    }
+  };
+  
+  // Handle formula name change
+  const handleNameChange = (name: string) => {
+    if (currentFormula) {
+      setCurrentFormula({
+        ...currentFormula,
+        name
+      });
+    }
+  };
+
+  return (
+    <div className="flex h-screen overflow-hidden">
+      {/* Sidebar */}
+      <div className={`${sidebarVisible ? 'w-64' : 'w-0 hidden'} bg-white shadow-md md:block transition-all duration-300`}>
+        <div className="p-4 border-b">
+          <h1 className="text-xl font-medium text-primary">Formula Builder</h1>
+        </div>
+        <nav className="p-2">
+          <div className="p-2 mb-2">
+            <Button 
+              className="w-full bg-primary text-white flex items-center justify-center"
+              onClick={handleNewFormula}
+            >
+              <span className="mr-1">+</span> New Formula
+            </Button>
+          </div>
+          
+          <FormulaList 
+            formulas={formulas || []} 
+            onSelectFormula={handleSelectFormula}
+            onDeleteFormula={handleDeleteFormula}
+            selectedFormulaId={currentFormula?.id || 0}
+            isLoading={formulasLoading}
+          />
+        </nav>
+      </div>
+
+      {/* Main content */}
+      <div className="flex-1 flex flex-col overflow-hidden">
+        {/* Top navigation */}
+        <header className="bg-white shadow-sm z-10">
+          <div className="flex justify-between items-center px-4 py-3">
+            <div className="flex items-center md:hidden">
+              <Button 
+                variant="ghost" 
+                size="icon"
+                onClick={() => setSidebarVisible(!sidebarVisible)}
+              >
+                <MenuIcon className="h-5 w-5" />
+              </Button>
+              <h1 className="text-xl font-medium text-primary ml-2">Formula Builder</h1>
+            </div>
+            <div className="hidden md:block">
+              <div className="text-sm breadcrumbs text-neutral-500">
+                Home / Formula Builder 
+                {currentFormula && <span className="text-neutral-900"> / {currentFormula.name}</span>}
+              </div>
+            </div>
+            <div className="flex items-center space-x-2">
+              <Button variant="outline" size="sm">Help</Button>
+              <Button 
+                size="sm" 
+                onClick={handleTestFormula}
+                disabled={!currentFormula || isLoading}
+              >
+                Run Query
+              </Button>
+            </div>
+          </div>
+          
+          {currentFormula && (
+            <div className="px-4 py-2 border-t border-neutral-200 bg-gray-50">
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="w-64">
+                  <label className="text-sm text-neutral-600 mb-1 block">Formula Name</label>
+                  <input 
+                    type="text" 
+                    value={currentFormula.name} 
+                    onChange={(e) => handleNameChange(e.target.value)}
+                    className="w-full px-3 py-2 border border-neutral-200 rounded focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary" 
+                  />
+                </div>
+                <div>
+                  <label className="text-sm text-neutral-600 mb-1 block">Formula Type</label>
+                  <select 
+                    className="px-3 py-2 border border-neutral-200 rounded focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"
+                    value={editingDefinition?.type}
+                    onChange={(e) => handleFormulaChange({
+                      ...editingDefinition!,
+                      type: e.target.value as "numerical" | "categorical"
+                    })}
+                  >
+                    <option value="numerical">Numerical</option>
+                    <option value="categorical">Categorical</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-sm text-neutral-600 mb-1 block">Aggregation</label>
+                  <select 
+                    className="px-3 py-2 border border-neutral-200 rounded focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"
+                    value={editingDefinition?.aggregation}
+                    onChange={(e) => handleFormulaChange({
+                      ...editingDefinition!,
+                      aggregation: e.target.value as "sum" | "weightedAverage"
+                    })}
+                  >
+                    <option value="sum">Sum</option>
+                    <option value="weightedAverage">Weighted Average</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          )}
+        </header>
+
+        {/* Main content area */}
+        <main className="flex-1 overflow-y-auto p-4 bg-gray-50">
+          {currentFormula && editingDefinition ? (
+            <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+              {/* Left column - Formula Builder */}
+              <div className="xl:col-span-2 space-y-4">
+                <FormulaBuilder 
+                  definition={editingDefinition}
+                  onChange={handleFormulaChange}
+                  onSave={handleSaveFormula}
+                  isLoading={isLoading}
+                />
+                
+                <ResultsPanel 
+                  testResults={testResults}
+                  isLoading={isLoading}
+                  onTest={handleTestFormula}
+                  formulaName={currentFormula.name}
+                  definition={editingDefinition}
+                />
+              </div>
+              
+              {/* Right column - Generated Code */}
+              <div className="space-y-4">
+                <GeneratedCodePanel 
+                  sqlQuery={testResults?.sqlQuery || ""}
+                  scalaCode={testResults?.scalaCode || ""}
+                  isLoading={isLoading}
+                />
+                
+                <FormulaSummary 
+                  formula={currentFormula}
+                  definition={editingDefinition}
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center justify-center h-full">
+              <div className="text-center p-10 bg-white rounded-lg shadow-sm max-w-md mx-auto">
+                <h2 className="text-xl font-semibold mb-4">Welcome to Formula Builder</h2>
+                <p className="text-neutral-600 mb-6">
+                  Create and manage formulas for your sales data analysis.
+                </p>
+                <Button onClick={handleNewFormula}>
+                  <span className="mr-1">+</span> Create New Formula
+                </Button>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
