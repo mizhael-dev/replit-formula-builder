@@ -48,6 +48,7 @@ export default function Home() {
   } = useFormulas();
   
   const {
+    facts: existingFacts,
     createFact,
     updateFact,
     setActiveFact,
@@ -103,26 +104,56 @@ export default function Home() {
     setIsLoading(true);
     
     try {
-      // Generate fact ID
-      const factType = factFormState.is_core ? 'core' : 'edited';
-      const nextId = Math.max(0, ...(formulas?.map(f => parseInt(f.id.toString())) || [0])) + 1;
-      const factId = `${nextId}_${factType}_${factFormState.internal_name}`;
+      // Check if a fact with the same internal name already exists
+      const existingFactWithSameName = existingFacts?.find(
+        (fact: any) => fact.internal_name === factFormState.internal_name
+      );
+      
+      let factId;
+      
+      if (existingFactWithSameName) {
+        // If the fact already exists, use its ID instead of creating a new one
+        factId = existingFactWithSameName.id;
+        
+        // Update the fact with new name (if different)
+        if (existingFactWithSameName.user_friendly_name !== factFormState.user_friendly_name) {
+          await updateFact(factId, {
+            user_friendly_name: factFormState.user_friendly_name
+          });
+        }
+        
+        // Show a message that we're using an existing fact
+        toast({
+          title: "Using existing fact",
+          description: `A fact with internal name "${factFormState.internal_name}" already exists. Using the existing fact.`
+        });
+      } else {
+        // Generate fact ID for a new fact
+        const factType = factFormState.is_core ? 'core' : 'edited';
+        const nextId = Math.max(0, ...(formulas?.map(f => parseInt(f.id.toString())) || [0])) + 1;
+        factId = `${nextId}_${factType}_${factFormState.internal_name}`;
+        
+        // Create the fact in the database
+        const initialCalculation = "SELECT units FROM sales_data"; // Default calculation
+        
+        await createFact({
+          id: factId,
+          internal_name: factFormState.internal_name,
+          user_friendly_name: factFormState.user_friendly_name,
+          calculation: initialCalculation,
+          is_core: factFormState.is_core
+        });
+        
+        toast({
+          title: "Success",
+          description: `Fact "${factFormState.user_friendly_name}" created successfully`,
+        });
+      }
       
       // Store the fact ID for later use in handleSaveFormula
       setCreatedFactId(factId);
       
-      // Create the fact in the database
-      const initialCalculation = "SELECT units FROM sales_data"; // Default calculation
-      
-      await createFact({
-        id: factId,
-        internal_name: factFormState.internal_name,
-        user_friendly_name: factFormState.user_friendly_name,
-        calculation: initialCalculation,
-        is_core: factFormState.is_core
-      });
-      
-      // Set the fact as active
+      // Set the fact as active (whether existing or new)
       await setActiveFact(factId);
       
       // Create the new formula with fact information
@@ -149,11 +180,6 @@ export default function Home() {
       setCurrentFormula(newFormula);
       setEditingDefinition(newFormula.definition as FormulaDefinition);
       setTestResults(null);
-      
-      toast({
-        title: "Success",
-        description: `Fact "${factFormState.user_friendly_name}" created successfully`,
-      });
     } catch (error) {
       console.error("Error creating fact:", error);
       toast({
