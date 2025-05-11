@@ -232,7 +232,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let results = [];
       let sqlQuery = '';
       
-      // Special handling for simple avg_price formula
+      // Special handling for simple avg_price formula (revenue / units)
       if (definition.type === 'numerical' && 
           definition.elements?.length === 1 && 
           definition.elements[0].left === 'revenue' && 
@@ -240,33 +240,60 @@ export async function registerRoutes(app: Express): Promise<Server> {
           definition.elements[0].rightType === 'fact' &&
           definition.elements[0].right === 'units') {
         
-        // Check for active facts that modify revenue
-        const activeRevenueFacts = await db.execute(
-          sql`SELECT f.* FROM facts f 
-              JOIN active_mappings am ON f.id = am.fact_id 
-              WHERE f.internal_name = 'revenue'`
-        );
+        // Get all active mappings to see if any facts have been modified
+        const activeMappingsResult = await db.execute(sql`
+          SELECT f.internal_name, am.fact_id, f.calculation 
+          FROM active_mappings am
+          JOIN facts f ON am.fact_id = f.id
+        `);
         
-        let revenueModified = false;
+        // Create a mapping of internal name to active fact details
+        const activeFactsMap: Record<string, { factId: string, calculation: string }> = {};
+        for (const mapping of activeMappingsResult.rows) {
+          const internalName = mapping.internal_name as string;
+          const factId = mapping.fact_id as string;
+          const calculation = mapping.calculation as string;
+          activeFactsMap[internalName] = { factId, calculation };
+        }
+        
+        console.log('Active facts details:', activeFactsMap);
+        
+        // Set defaults
         let useZero = false;
-        let multiplier = 1;
+        let revenueMultiplier = 1;
+        let unitsMultiplier = 1;
         
-        if (activeRevenueFacts.rows.length > 0) {
-          const activeFact = activeRevenueFacts.rows[0];
-          const calculation = activeFact.calculation as string;
-          console.log(`Active revenue fact calculation: ${calculation}`);
+        // Check if revenue has a special active mapping with a multiplier
+        if (activeFactsMap['revenue'] && activeFactsMap['revenue'].calculation.includes('*')) {
+          const calculation = activeFactsMap['revenue'].calculation;
+          console.log(`Found active revenue calculation: ${calculation}`);
           
-          // Check for revenue * constant pattern
-          if (calculation.includes('*')) {
-            revenueModified = true;
-            // Extract the multiplier (e.g., from "SUM(revenue) * 10" get 10)
-            const match = calculation.match(/\*\s*(\d+)/);
-            if (match && match[1]) {
-              multiplier = parseFloat(match[1]);
-              console.log(`Extracted multiplier: ${multiplier}`);
-              if (multiplier === 0) {
-                useZero = true;
-              }
+          // Extract the multiplier from "SELECT revenue * X as result FROM sales_data"
+          const match = calculation.match(/\*\s*(\d+\.?\d*|\.\d+)/);
+          if (match && match[1]) {
+            revenueMultiplier = parseFloat(match[1]);
+            console.log(`Revenue multiplier: ${revenueMultiplier}`);
+            
+            if (revenueMultiplier === 0) {
+              useZero = true; // Any division with 0 numerator is 0
+            }
+          }
+        }
+        
+        // Check if units has a special active mapping with a multiplier
+        if (activeFactsMap['units'] && activeFactsMap['units'].calculation.includes('*')) {
+          const calculation = activeFactsMap['units'].calculation;
+          console.log(`Found active units calculation: ${calculation}`);
+          
+          // Extract the multiplier from "SELECT units * X as result FROM sales_data"
+          const match = calculation.match(/\*\s*(\d+\.?\d*|\.\d+)/);
+          if (match && match[1]) {
+            unitsMultiplier = parseFloat(match[1]);
+            console.log(`Units multiplier: ${unitsMultiplier}`);
+            
+            if (unitsMultiplier === 0) {
+              // Division by zero will be handled by NULLIF in the SQL
+              console.log('Warning: Units multiplier is 0, which would cause division by zero');
             }
           }
         }
@@ -276,16 +303,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           // If revenue * 0, the result is always 0
           simpleSql = `SELECT 0 AS result`;
           results = [{ result: 0 }];
-        } else if (revenueModified) {
-          // If revenue is modified by a multiplier
-          simpleSql = `SELECT SUM(revenue * ${multiplier}) / NULLIF(SUM(units), 0) AS result FROM sales_data`;
-          results = await executeRawSql(simpleSql);
         } else {
-          // Standard avg_price calculation
-          simpleSql = `SELECT SUM(revenue) / NULLIF(SUM(units), 0) AS result FROM sales_data`;
+          // Apply the appropriate multipliers to each side of the division
+          simpleSql = `SELECT SUM(revenue * ${revenueMultiplier}) / NULLIF(SUM(units * ${unitsMultiplier}), 0) AS result FROM sales_data`;
           results = await executeRawSql(simpleSql);
         }
         
+        console.log('Using specialized average price SQL:', simpleSql);
         sqlQuery = simpleSql;
       } else {
         // For other formulas, generate SQL and execute 
@@ -481,63 +505,120 @@ ${variableName}Result.createOrReplaceTempView("${variableName}_result")
 // Execute raw SQL
 async function executeRawSql(sqlQuery: string): Promise<any[]> {
   try {
-    // Instead of trying to replace fact IDs with calculations in the SQL directly,
-    // let's use a different approach: convert fact references to their actual column names
-    // for the sales_data table.
+    console.log('Original SQL query:', sqlQuery);
     
-    // For core facts like revenue, units, etc., we should use the column names directly
-    const coreFactsMap = {
-      '1_core_units': 'units',
-      '1_core_revenue': 'revenue',
-      '1_core_cost_per_unit': 'cost_per_unit',
-      '1_core_cost_total': 'cost_total'
+    // First, get all active mappings to know which fact_id to use for each internal_name
+    const activeMappingsResult = await db.execute(sql`
+      SELECT f.internal_name, am.fact_id 
+      FROM active_mappings am
+      JOIN facts f ON am.fact_id = f.id
+    `);
+    
+    // Create a mapping from internal_name to fact_id for active facts
+    const activeFactsMap: Record<string, string> = {};
+    for (const mapping of activeMappingsResult.rows) {
+      const internalName = mapping.internal_name as string;
+      const factId = mapping.fact_id as string;
+      activeFactsMap[internalName] = factId;
+    }
+    
+    console.log('Active facts mapping:', activeFactsMap);
+    
+    // Core facts map for direct column access
+    const coreFactsMap: { [key: string]: string } = {
+      'units': 'units',
+      'revenue': 'revenue',
+      'cost_per_unit': 'cost_per_unit',
+      'cost_total': 'cost_total'
     };
     
-    // Get all facts from the database to handle edited facts
-    const allFacts = await db.execute(sql`SELECT id, internal_name, calculation FROM facts WHERE is_active = true`);
+    // Get all facts from the database with their calculations
+    const allFacts = await db.execute(sql`
+      SELECT id, internal_name, calculation, is_active 
+      FROM facts
+      WHERE is_active = true OR id IN (SELECT fact_id FROM active_mappings)
+    `);
     
-    // Create a map of fact ID to internal_name
-    const factNamesMap: Record<string, string> = { ...coreFactsMap };
+    // Create a mapping of fact ID to calculation and internal name to ID
+    const factCalculations: Record<string, string> = {};
+    const internalNameToId: Record<string, string> = {};
+    const idToInternalName: Record<string, string> = {};
+    
     for (const fact of allFacts.rows) {
       const id = fact.id as string;
       const internalName = fact.internal_name as string;
-      if (id && !factNamesMap[id]) {
-        factNamesMap[id] = internalName;
+      const calculation = fact.calculation as string;
+      const isActive = fact.is_active as boolean;
+      
+      factCalculations[id] = calculation;
+      idToInternalName[id] = internalName;
+      
+      // Only store active facts in the internal name to ID mapping
+      if (isActive) {
+        internalNameToId[internalName] = id;
       }
     }
     
-    // Replace fact IDs with column names
-    const factRegex = /(\b\d+_[a-zA-Z0-9_]+\b)/g;
-    let resolvedSql = sqlQuery.replace(factRegex, match => {
-      return factNamesMap[match] || match;
+    console.log('Internal name to ID mapping:', internalNameToId);
+    
+    // Replace fact IDs (like 1_core_revenue) with their proper names or active versions
+    let resolvedSql = sqlQuery;
+    
+    // First, handle any fact IDs in the query
+    const factIdRegex = /\b(\d+_[a-zA-Z0-9_]+)\b/g;
+    resolvedSql = resolvedSql.replace(factIdRegex, (match) => {
+      // Extract the internal name part of the ID
+      const parts = match.split('_');
+      if (parts.length >= 3) {
+        const internalName = parts.slice(2).join('_');
+        
+        // Check if there's an active mapping for this internal name
+        if (activeFactsMap[internalName]) {
+          const activeFactId = activeFactsMap[internalName];
+          if (activeFactId !== match) { // Not referring to itself
+            console.log(`Replacing ${match} with active fact ID: ${activeFactId}`);
+            return activeFactId;
+          }
+        }
+        
+        // If it's a core fact we can refer directly to the column
+        if (coreFactsMap[internalName]) {
+          return internalName;
+        }
+      }
+      
+      return match;
     });
     
-    // Special handling for "New Revenue" that modifies existing facts
-    for (const fact of allFacts.rows) {
-      const internalName = fact.internal_name as string;
-      const calculation = fact.calculation as string;
+    // Now handle constants in active fact calculations
+    for (const internalName in activeFactsMap) {
+      const factId = activeFactsMap[internalName];
+      const calculation = factCalculations[factId];
       
-      // If we have a modified revenue fact that sets it to 0 or some other constant
-      if (internalName === 'revenue') {
-        // Check if the calculation is multiplying by 0
-        if (calculation.includes('* 0')) {
-          // Replace revenue with 0 in the query
-          resolvedSql = resolvedSql.replace(/\brevenue\b/g, '0');
-        } 
-        // If it's revenue - 0 (unchanged)
-        else if (calculation.includes('- 0')) {
-          // Keep revenue as is
-        }
-        // Other revenue modifications
-        else if (calculation.includes('*') || calculation.includes('/') || 
-                calculation.includes('+') || calculation.includes('-')) {
-          // Instead of trying to parse the formula, just add a comment to help debug
-          console.log(`Using modified revenue calculation: ${calculation}`);
+      if (calculation && calculation.includes('*')) {
+        // Check for a constant multiplier
+        const constMatch = calculation.match(/\*\s*(\d+\.?\d*|\.\d+)/);
+        if (constMatch) {
+          const constValue = constMatch[1];
+          console.log(`Found constant multiplier for ${internalName}: ${constValue}`);
+          
+          // Handle special case: revenue * 0 => replace with 0
+          if (internalName === 'revenue' && constValue === '0') {
+            const revenuePattern = new RegExp(`\\brevenue\\b`, 'g');
+            resolvedSql = resolvedSql.replace(revenuePattern, '0');
+            console.log(`Replaced revenue with 0 in SQL`);
+          } 
+          // Otherwise add the multiplication
+          else {
+            const factPattern = new RegExp(`\\b${internalName}\\b`, 'g');
+            resolvedSql = resolvedSql.replace(factPattern, `(${internalName} * ${constValue})`);
+            console.log(`Applied multiplier to ${internalName} in SQL`);
+          }
         }
       }
     }
     
-    console.log('Executing SQL:', resolvedSql);
+    console.log('Final SQL to execute:', resolvedSql);
     
     // Execute the SQL query using drizzle
     const results = await db.execute(sql.raw(resolvedSql));
