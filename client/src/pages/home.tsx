@@ -341,7 +341,18 @@ export default function Home() {
             // Convert categorical formula to SQL
             const categorical = editingDefinition.categorical;
             if (categorical) {
-              calculation = `SELECT CASE WHEN ${categorical.condition?.fact || 'units'} ${categorical.condition?.operator || '>'} ${categorical.condition?.value || 0} THEN '${categorical.thenValue || 'Yes'}' ELSE '${categorical.elseValue || 'No'}' END AS result FROM sales_data`;
+              // Check for circular reference in categorical condition
+              if (categorical.condition?.fact === factFormState.internal_name && !categorical.condition?.factId) {
+                // We'll need to handle this circular reference
+                setCircularReferenceFact(factFormState.internal_name);
+                setPendingCalculation(calculation);
+                setIsFactIdSelectorOpen(true);
+                return; // Stop processing and wait for user input
+              }
+
+              // Use specific fact ID if available, otherwise use the internal name
+              const factRef = categorical.condition?.factId || categorical.condition?.fact || 'units';
+              calculation = `SELECT CASE WHEN ${factRef} ${categorical.condition?.operator || '>'} ${categorical.condition?.value || 0} THEN '${categorical.thenValue || 'Yes'}' ELSE '${categorical.elseValue || 'No'}' END AS result FROM sales_data`;
             } else {
               calculation = `SELECT 'Unknown' AS result FROM sales_data`;
             }
@@ -420,33 +431,59 @@ export default function Home() {
     
     // Continue with the formula saving process
     if (currentFormula && editingDefinition && pendingCalculation && createdFactId) {
-      // Update the formula definition to use the selected specific fact ID
-      const updatedElements = editingDefinition.elements?.map(element => {
-        if (element.left === circularReferenceFact) {
-          return {
-            ...element,
-            leftFactId: factId
-          };
-        }
-        if (element.rightType === 'fact' && element.right === circularReferenceFact) {
-          return {
-            ...element,
-            rightFactId: factId
-          };
-        }
-        return element;
-      });
+      let updatedDefinition;
       
-      // Update the definition with the resolved references
-      const updatedDefinition = {
-        ...editingDefinition,
-        elements: updatedElements
-      };
+      // Handle different formula types
+      if (editingDefinition.type === 'numerical') {
+        // For numerical formulas, update the elements to use specific fact IDs
+        const updatedElements = editingDefinition.elements?.map(element => {
+          if (element.left === circularReferenceFact) {
+            return {
+              ...element,
+              leftFactId: factId
+            };
+          }
+          if (element.rightType === 'fact' && element.right === circularReferenceFact) {
+            return {
+              ...element,
+              rightFactId: factId
+            };
+          }
+          return element;
+        });
+        
+        // Update the definition with the resolved references
+        updatedDefinition = {
+          ...editingDefinition,
+          elements: updatedElements
+        };
+      } else if (editingDefinition.type === 'categorical' && editingDefinition.categorical) {
+        // For categorical formulas, update the condition to use specific fact ID
+        if (editingDefinition.categorical.condition.fact === circularReferenceFact) {
+          const updatedCategorical = {
+            ...editingDefinition.categorical,
+            condition: {
+              ...editingDefinition.categorical.condition,
+              factId: factId
+            }
+          };
+          
+          updatedDefinition = {
+            ...editingDefinition,
+            categorical: updatedCategorical
+          };
+        } else {
+          updatedDefinition = editingDefinition;
+        }
+      } else {
+        updatedDefinition = editingDefinition;
+      }
       
       setEditingDefinition(updatedDefinition);
       
       // Rebuild the calculation with the specific fact ID
       let calculation = pendingCalculation;
+      
       if (updatedDefinition.type === "numerical" && updatedDefinition.elements) {
         calculation = "SELECT ";
         const expressionParts = updatedDefinition.elements.map((element) => {
@@ -460,6 +497,10 @@ export default function Home() {
         });
         
         calculation += `${expressionParts.join(' + ')} AS result FROM sales_data`;
+      } else if (updatedDefinition.type === "categorical" && updatedDefinition.categorical) {
+        const categorical = updatedDefinition.categorical;
+        const factRef = categorical.condition?.factId || categorical.condition?.fact || 'units';
+        calculation = `SELECT CASE WHEN ${factRef} ${categorical.condition?.operator || '>'} ${categorical.condition?.value || 0} THEN '${categorical.thenValue || 'Yes'}' ELSE '${categorical.elseValue || 'No'}' END AS result FROM sales_data`;
       }
       
       // Finish the fact update process
@@ -536,6 +577,14 @@ export default function Home() {
 
   return (
     <div className="flex h-screen overflow-hidden">
+      {/* Fact ID Selector Dialog for circular reference resolution */}
+      <FactIdSelector
+        open={isFactIdSelectorOpen}
+        onClose={() => setIsFactIdSelectorOpen(false)}
+        factName={circularReferenceFact}
+        onSelect={handleFactIdSelected}
+      />
+      
       {/* Fact Creation Dialog */}
       <Dialog open={isFactDialogOpen} onOpenChange={setIsFactDialogOpen}>
         <DialogContent className="sm:max-w-md">

@@ -12,6 +12,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Label } from '@/components/ui/label';
 import { useFacts } from '@/hooks/useFacts';
 
+interface Fact {
+  id: string;
+  internal_name: string;
+  user_friendly_name: string;
+  is_active: boolean;
+}
+
 interface FactIdSelectorProps {
   open: boolean;
   onClose: () => void;
@@ -21,10 +28,12 @@ interface FactIdSelectorProps {
 
 export default function FactIdSelector({ open, onClose, factName, onSelect }: FactIdSelectorProps) {
   const [selectedFactId, setSelectedFactId] = useState<string>('');
-  const { data: facts } = useFacts();
+  const { facts } = useFacts();
   
   // Filter facts that match the internal_name
-  const matchingFacts = facts?.filter(fact => fact.internal_name === factName) || [];
+  const matchingFacts = Array.isArray(facts) 
+    ? facts.filter((fact: Fact) => fact.internal_name === factName)
+    : [];
   
   useEffect(() => {
     // Reset selection when dialog opens
@@ -64,7 +73,7 @@ export default function FactIdSelector({ open, onClose, factName, onSelect }: Fa
                 <SelectValue placeholder="Select a fact ID" />
               </SelectTrigger>
               <SelectContent>
-                {matchingFacts.map((fact) => (
+                {matchingFacts.map((fact: Fact) => (
                   <SelectItem key={fact.id} value={fact.id}>
                     {fact.id} - {fact.user_friendly_name} {fact.is_active ? '(Active)' : ''}
                   </SelectItem>
