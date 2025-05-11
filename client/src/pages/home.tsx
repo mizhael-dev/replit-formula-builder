@@ -228,7 +228,7 @@ export default function Home() {
             // Convert categorical formula to SQL
             const categorical = editingDefinition.categorical;
             if (categorical) {
-              calculation = `SELECT CASE WHEN ${categorical.condition.fact} ${categorical.condition.operator} ${categorical.condition.value} THEN '${categorical.thenValue}' ELSE '${categorical.elseValue}' END AS result FROM sales_data`;
+              calculation = `SELECT CASE WHEN ${categorical.condition?.fact || 'units'} ${categorical.condition?.operator || '>'} ${categorical.condition?.value || 0} THEN '${categorical.thenValue || 'Yes'}' ELSE '${categorical.elseValue || 'No'}' END AS result FROM sales_data`;
             } else {
               calculation = `SELECT 'Unknown' AS result FROM sales_data`;
             }
@@ -258,6 +258,9 @@ export default function Home() {
       }
 
       setCurrentFormula(savedFormula);
+      
+      // Reset the created fact ID after successfully saving
+      setCreatedFactId(null);
     } catch (error) {
       console.error("Error saving formula:", error);
       toast({
