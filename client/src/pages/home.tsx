@@ -324,7 +324,10 @@ export default function Home() {
                   }
                   rightPart = element.rightFactId || element.right;
                 } else {
-                  rightPart = element.rightValue;
+                  // Make sure to convert the rightValue to a string and handle undefined/null
+                  rightPart = element.rightValue !== undefined && element.rightValue !== null 
+                    ? element.rightValue.toString() 
+                    : '0';
                 }
                 
                 return `${leftPart} ${operator} ${rightPart}`;
