@@ -62,6 +62,7 @@ export const initializeDatabase = async () => {
           user_friendly_name VARCHAR(255) NOT NULL,
           calculation TEXT NOT NULL,
           is_core BOOLEAN NOT NULL,
+          is_active BOOLEAN NOT NULL DEFAULT FALSE,
           created_at TIMESTAMP NOT NULL DEFAULT NOW(),
           updated_at TIMESTAMP NOT NULL DEFAULT NOW()
         )
@@ -109,11 +110,11 @@ export const initializeDatabase = async () => {
     
     // Insert sample core facts
     await db.execute(sql.raw(`
-      INSERT INTO facts (id, internal_name, user_friendly_name, calculation, is_core)
+      INSERT INTO facts (id, internal_name, user_friendly_name, calculation, is_core, is_active)
       VALUES 
-        ('1_core_revenue', 'revenue', 'Core Revenue', 'SUM(revenue)', TRUE),
-        ('1_core_cost', 'cost', 'Core Cost', 'SUM(cost_total)', TRUE),
-        ('1_core_profit', 'profit', 'Core Profit', 'SUM(revenue - cost_total)', TRUE)
+        ('1_core_revenue', 'revenue', 'Core Revenue', 'SUM(revenue)', TRUE, TRUE),
+        ('1_core_cost', 'cost', 'Core Cost', 'SUM(cost_total)', TRUE, TRUE),
+        ('1_core_profit', 'profit', 'Core Profit', 'SUM(revenue - cost_total)', TRUE, TRUE)
     `));
     console.log('Sample core facts inserted');
     
