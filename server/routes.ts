@@ -405,8 +405,36 @@ ${variableName}Result.createOrReplaceTempView("${variableName}_result")
 // Execute raw SQL
 async function executeRawSql(sqlQuery: string): Promise<any[]> {
   try {
+    // First resolve all fact IDs that might be in the query to their actual calculation expressions
+    const factRegex = /(\b\d+_[a-zA-Z0-9_]+\b)/g;
+    const factIds = sqlQuery.match(factRegex) || [];
+    
+    let resolvedSql = sqlQuery;
+    
+    if (factIds.length > 0) {
+      // Get all facts from the database
+      const allFacts = await db.execute(sql`SELECT id, calculation FROM facts`);
+      
+      // Create a map of fact ID to calculation
+      const factCalculations = new Map();
+      for (const fact of allFacts.rows) {
+        factCalculations.set(fact.id, fact.calculation);
+      }
+      
+      // Replace each fact ID with its calculation
+      for (const factId of factIds) {
+        const calculation = factCalculations.get(factId);
+        if (calculation) {
+          // Replace all instances of the fact ID with its calculation
+          resolvedSql = resolvedSql.replace(new RegExp(factId, 'g'), `(${calculation})`);
+        }
+      }
+    }
+    
+    console.log('Executing SQL:', resolvedSql);
+    
     // Execute the SQL query using drizzle
-    const results = await db.execute(sql.raw(sqlQuery));
+    const results = await db.execute(sql.raw(resolvedSql));
     return results.rows;
   } catch (error) {
     console.error('Error executing SQL:', error);
