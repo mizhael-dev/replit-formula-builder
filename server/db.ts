@@ -58,6 +58,7 @@ export const initializeDatabase = async () => {
       await db.execute(sql.raw(`
         CREATE TABLE IF NOT EXISTS facts (
           id VARCHAR(100) PRIMARY KEY,
+          id_index INTEGER NOT NULL,
           internal_name VARCHAR(100) NOT NULL,
           user_friendly_name VARCHAR(255) NOT NULL,
           calculation TEXT NOT NULL,
@@ -110,12 +111,12 @@ export const initializeDatabase = async () => {
     
     // Insert sample core facts
     await db.execute(sql.raw(`
-      INSERT INTO facts (id, internal_name, user_friendly_name, calculation, is_core, is_active)
+      INSERT INTO facts (id, id_index, internal_name, user_friendly_name, calculation, is_core, is_active)
       VALUES 
-        ('1_core_units', 'units', 'Units', 'SUM(units)', TRUE, TRUE),
-        ('1_core_revenue', 'revenue', 'Revenue', 'SUM(revenue)', TRUE, TRUE),
-        ('1_core_cost_per_unit', 'cost_per_unit', 'Cost per Unit', 'AVG(cost_per_unit)', TRUE, TRUE),
-        ('1_core_cost_total', 'cost_total', 'Cost Total', 'SUM(cost_total)', TRUE, TRUE)
+        ('1_core_units', 1, 'units', 'Units', 'SUM(units)', TRUE, TRUE),
+        ('1_core_revenue', 1, 'revenue', 'Revenue', 'SUM(revenue)', TRUE, TRUE),
+        ('1_core_cost_per_unit', 1, 'cost_per_unit', 'Cost per Unit', 'AVG(cost_per_unit)', TRUE, TRUE),
+        ('1_core_cost_total', 1, 'cost_total', 'Cost Total', 'SUM(cost_total)', TRUE, TRUE)
     `));
     console.log('Sample core facts inserted');
     
