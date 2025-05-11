@@ -9,6 +9,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { GripVertical, Edit2Icon, Trash2Icon } from "lucide-react";
+import FactSelector from "./FactSelector";
 
 interface FormulaBlockProps {
   element: NumericalFormulaElement;
@@ -81,22 +82,11 @@ export default function FormulaBlock({
       
       <div className="flex flex-1 items-center flex-wrap gap-2">
         {/* Left fact selector */}
-        <div className="flex-shrink-0">
-          <Select 
+        <div className="flex-shrink-0 w-40">
+          <FactSelector 
             value={element.left} 
-            onValueChange={handleLeftChange}
-          >
-            <SelectTrigger className="w-32">
-              <SelectValue placeholder="Select fact" />
-            </SelectTrigger>
-            <SelectContent>
-              {facts.map(fact => (
-                <SelectItem key={fact.value} value={fact.value}>
-                  {fact.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            onChange={handleLeftChange}
+          />
         </div>
         
         {/* Operator selector */}
@@ -137,21 +127,12 @@ export default function FormulaBlock({
         {/* Right value - either fact selector or constant input */}
         <div className="flex-shrink-0 flex-grow md:flex-grow-0">
           {element.rightType === 'fact' ? (
-            <Select 
-              value={element.right} 
-              onValueChange={handleRightFactChange}
-            >
-              <SelectTrigger className="w-32">
-                <SelectValue placeholder="Select fact" />
-              </SelectTrigger>
-              <SelectContent>
-                {facts.map(fact => (
-                  <SelectItem key={fact.value} value={fact.value}>
-                    {fact.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="w-40">
+              <FactSelector 
+                value={element.right || ''} 
+                onChange={handleRightFactChange}
+              />
+            </div>
           ) : (
             <Input
               type="number"
