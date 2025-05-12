@@ -640,13 +640,54 @@ export class DatabaseStorage implements IStorage {
   
   // Helper methods for formula/fact conversion
   private factToFormula(fact: Fact): Formula {
+    // Ensure the formula definition is properly parsed if it's stored as a string
+    let definition: FormulaDefinition;
+    
+    try {
+      if (fact.formula_definition) {
+        // Check if the definition is already an object or a string that needs parsing
+        if (typeof fact.formula_definition === 'string') {
+          definition = JSON.parse(fact.formula_definition);
+        } else {
+          definition = fact.formula_definition as FormulaDefinition;
+        }
+        
+        // Add additional validation to ensure the structure is correct
+        if (!definition.type) {
+          definition.type = 'numerical';
+        }
+        
+        if (definition.type === 'numerical' && !definition.elements) {
+          definition.elements = [];
+        }
+        
+        console.log(`Parsed formula definition for ${fact.fact_id}:`, JSON.stringify(definition));
+      } else {
+        // Default definition if none exists
+        definition = {
+          type: 'numerical',
+          elements: [],
+          aggregation: 'sum'
+        };
+        console.log(`Created default formula definition for ${fact.fact_id}`);
+      }
+    } catch (error) {
+      console.error(`Error parsing formula definition for ${fact.fact_id}:`, error);
+      // Create a minimal valid definition
+      definition = {
+        type: 'numerical',
+        elements: [],
+        aggregation: 'sum'
+      };
+    }
+    
     return {
       id: fact.id_index,
       fact_id: fact.fact_id,
       name: fact.user_friendly_name, // Use user_friendly_name for display
       internal_name: fact.internal_name, // Keep internal_name for reference
       type: fact.formula_type || 'numerical',
-      definition: fact.formula_definition as any,
+      definition: definition,
       aggregation: fact.aggregation || 'sum',
       created_at: fact.created_at.getTime().toString(),
       updated_at: fact.updated_at.getTime().toString()
