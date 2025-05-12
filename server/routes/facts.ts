@@ -186,6 +186,9 @@ factsRouter.delete('/:id', async (req: Request, res: Response) => {
     // Get the internal name of the fact for formula cleanup
     const internalName = existingFact.internal_name;
     
+    // Get the user_friendly_name of the fact to find matching formulas
+    const userFriendlyName = existingFact.user_friendly_name;
+    
     // Delete related active mappings
     await db.delete(activeMappings)
       .where(eq(activeMappings.fact_id, id));
@@ -193,6 +196,17 @@ factsRouter.delete('/:id', async (req: Request, res: Response) => {
     // Delete related versions
     await db.delete(factVersions)
       .where(eq(factVersions.fact_id, id));
+      
+    // Find and delete any formulas with the same name as the fact
+    const formulasWithSameName = await db.select().from(formulas)
+      .where(eq(formulas.name, userFriendlyName));
+    
+    // Delete these formulas
+    for (const formula of formulasWithSameName) {
+      console.log(`Deleting formula ${formula.id} associated with fact ${id}`);
+      await db.delete(formulas)
+        .where(eq(formulas.id, formula.id));
+    }
     
     // Update all formulas that reference this fact
     // First, get all formulas
