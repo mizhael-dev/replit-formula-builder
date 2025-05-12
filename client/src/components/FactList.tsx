@@ -382,13 +382,13 @@ export default function FactList({ onViewVersions }: FactListProps) {
           <form onSubmit={handleCreateSubmit}>
             <div className="grid gap-4 py-4">
               <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="id" className="text-right">
+                <Label htmlFor="fact_id" className="text-right">
                   ID
                 </Label>
                 <Input
-                  id="id"
-                  value={formState.id}
-                  onChange={(e) => setFormState({...formState, id: e.target.value})}
+                  id="fact_id"
+                  value={formState.fact_id}
+                  onChange={(e) => setFormState({...formState, fact_id: e.target.value})}
                   className="col-span-3"
                   required
                 />

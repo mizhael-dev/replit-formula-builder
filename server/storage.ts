@@ -50,7 +50,12 @@ export class DatabaseStorage implements IStorage {
   
   // Formula methods
   async getAllFormulas(): Promise<Formula[]> {
-    return await db.select().from(formulas);
+    try {
+      return await db.select().from(formulas);
+    } catch (error) {
+      console.error('Error in getAllFormulas:', error);
+      return [];
+    }
   }
   
   async getFormula(id: number): Promise<Formula | undefined> {
