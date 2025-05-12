@@ -52,10 +52,13 @@ export class DatabaseStorage implements IStorage {
   async getAllFormulas(): Promise<Formula[]> {
     try {
       // Get non-core facts with formula definitions
+      // Explicitly exclude facts with fact_id starting with "formula_"
+      // as these are the duplicate entries we're trying to avoid
       const formulaFacts = await db.select().from(facts).where(
         and(
           eq(facts.is_core, false),
-          not(isNull(facts.formula_definition))
+          not(isNull(facts.formula_definition)),
+          not(sql`${facts.fact_id} LIKE 'formula_%'`)
         )
       );
       
@@ -103,10 +106,33 @@ export class DatabaseStorage implements IStorage {
   
   async createFormula(insertFormula: InsertFormula): Promise<Formula> {
     try {
-      // Instead of creating a separate formula entry, we'll use the fact ID format directly
-      // Generate a unique ID for this formula as a fact
+      // This method should not create a separate formula entry anymore
+      // We'll only modify the existing fact or create a new fact with formula data
+      
+      // Check if we already have a fact created for this formula
+      const normalizedName = insertFormula.name.toLowerCase().replace(/\s+/g, '_');
+      const [existingFact] = await db.select().from(facts)
+        .where(eq(facts.internal_name, normalizedName));
+      
+      if (existingFact) {
+        // Just update the existing fact with formula definition
+        const [updatedFact] = await db.update(facts)
+          .set({
+            user_friendly_name: insertFormula.name,
+            formula_definition: insertFormula.definition,
+            formula_type: insertFormula.type,
+            aggregation: insertFormula.aggregation,
+            updated_at: new Date()
+          })
+          .where(eq(facts.fact_id, existingFact.fact_id))
+          .returning();
+        
+        return this.factToFormula(updatedFact);
+      }
+      
+      // If no fact exists, create a new one
       const idIndex = await this.getNextFormulaIdIndex();
-      const factId = `${idIndex}_edited_${insertFormula.name.toLowerCase().replace(/\s+/g, '_')}`;
+      const factId = `${idIndex}_edited_${normalizedName}`;
       
       // Generate SQL for the formula definition
       let calculation = "";
@@ -121,7 +147,7 @@ export class DatabaseStorage implements IStorage {
       const factData = {
         fact_id: factId,
         id_index: idIndex,
-        internal_name: insertFormula.name.toLowerCase().replace(/\s+/g, '_'),
+        internal_name: normalizedName,
         user_friendly_name: insertFormula.name,
         calculation: calculation,
         is_core: false,
