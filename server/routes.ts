@@ -230,92 +230,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       let results = [];
-      let sqlQuery = '';
       
-      // Special handling for simple avg_price formula (revenue / units)
-      if (definition.type === 'numerical' && 
-          definition.elements?.length === 1 && 
-          definition.elements[0].left === 'revenue' && 
-          definition.elements[0].operator === '/' && 
-          definition.elements[0].rightType === 'fact' &&
-          definition.elements[0].right === 'units') {
-        
-        // Get all active mappings to see if any facts have been modified
-        const activeMappingsResult = await db.execute(sql`
-          SELECT f.internal_name, am.fact_id, f.calculation 
-          FROM active_mappings am
-          JOIN facts f ON am.fact_id = f.id
-        `);
-        
-        // Create a mapping of internal name to active fact details
-        const activeFactsMap: Record<string, { factId: string, calculation: string }> = {};
-        for (const mapping of activeMappingsResult.rows) {
-          const internalName = mapping.internal_name as string;
-          const factId = mapping.fact_id as string;
-          const calculation = mapping.calculation as string;
-          activeFactsMap[internalName] = { factId, calculation };
-        }
-        
-        console.log('Active facts details:', activeFactsMap);
-        
-        // Set defaults
-        let useZero = false;
-        let revenueMultiplier = 1;
-        let unitsMultiplier = 1;
-        
-        // Check if revenue has a special active mapping with a multiplier
-        if (activeFactsMap['revenue'] && activeFactsMap['revenue'].calculation.includes('*')) {
-          const calculation = activeFactsMap['revenue'].calculation;
-          console.log(`Found active revenue calculation: ${calculation}`);
-          
-          // Extract the multiplier from "SELECT revenue * X as result FROM sales_data"
-          const match = calculation.match(/\*\s*(\d+\.?\d*|\.\d+)/);
-          if (match && match[1]) {
-            revenueMultiplier = parseFloat(match[1]);
-            console.log(`Revenue multiplier: ${revenueMultiplier}`);
-            
-            if (revenueMultiplier === 0) {
-              useZero = true; // Any division with 0 numerator is 0
-            }
-          }
-        }
-        
-        // Check if units has a special active mapping with a multiplier
-        if (activeFactsMap['units'] && activeFactsMap['units'].calculation.includes('*')) {
-          const calculation = activeFactsMap['units'].calculation;
-          console.log(`Found active units calculation: ${calculation}`);
-          
-          // Extract the multiplier from "SELECT units * X as result FROM sales_data"
-          const match = calculation.match(/\*\s*(\d+\.?\d*|\.\d+)/);
-          if (match && match[1]) {
-            unitsMultiplier = parseFloat(match[1]);
-            console.log(`Units multiplier: ${unitsMultiplier}`);
-            
-            if (unitsMultiplier === 0) {
-              // Division by zero will be handled by NULLIF in the SQL
-              console.log('Warning: Units multiplier is 0, which would cause division by zero');
-            }
-          }
-        }
-        
-        let simpleSql;
-        if (useZero) {
-          // If revenue * 0, the result is always 0
-          simpleSql = `SELECT 0 AS result`;
-          results = [{ result: 0 }];
-        } else {
-          // Apply the appropriate multipliers to each side of the division
-          simpleSql = `SELECT SUM(revenue * ${revenueMultiplier}) / NULLIF(SUM(units * ${unitsMultiplier}), 0) AS result FROM sales_data`;
-          results = await executeRawSql(simpleSql);
-        }
-        
-        console.log('Using specialized average price SQL:', simpleSql);
-        sqlQuery = simpleSql;
-      } else {
-        // For other formulas, generate SQL and execute 
-        sqlQuery = await generateSqlFromDefinition(definition);
-        results = await executeRawSql(sqlQuery);
-      }
+      // Generate SQL using our recursive approach that includes active fact calculations
+      const sqlQuery = await generateSqlFromDefinition(definition);
+      console.log('Generated SQL for formula test:', sqlQuery);
+      
+      // Execute the SQL directly - no need for executeRawSql since the SQL generation already handles active mappings
+      const queryResult = await db.execute(sql.raw(sqlQuery));
+      results = queryResult.rows;
       
       // Get drill-down details
       const drillDownDetails = await getDrillDownData(definition);
@@ -355,22 +277,62 @@ async function generateSqlFromDefinition(definition: FormulaDefinition): Promise
   try {
     const { type, elements, categorical, aggregation } = definition;
     
-    // Get all active facts to resolve references
-    const factsResult = await storage.getAllActiveFacts();
-    const activeFacts = factsResult || [];
+    // Get all active facts with their calculations to resolve references
+    const activeFactsResult = await db.execute(sql`
+      SELECT f.id, f.internal_name, f.calculation 
+      FROM facts f
+      WHERE f.is_active = true OR f.id IN (SELECT fact_id FROM active_mappings)
+    `);
     
-    // Create a mapping of internal name to active fact ID
-    const activeFactMap = new Map<string, string>();
-    activeFacts.forEach(fact => {
-      activeFactMap.set(fact.internal_name, fact.id);
-    });
+    // Create a mapping of internal name to active fact details
+    const activeFactMap = new Map<string, { id: string, calculation: string }>();
+    const factIdMap = new Map<string, { internalName: string, calculation: string }>();
+    
+    for (const fact of activeFactsResult.rows) {
+      const id = fact.id as string;
+      const internalName = fact.internal_name as string;
+      const calculation = fact.calculation as string;
+      
+      // Store by internal name
+      activeFactMap.set(internalName, { id, calculation });
+      
+      // Also store by ID for direct ID lookups
+      factIdMap.set(id, { internalName, calculation });
+    }
+    
+    // Get active mappings to determine which fact ID to use for each internal name
+    const activeMappingsResult = await db.execute(sql`
+      SELECT f.internal_name, am.fact_id 
+      FROM active_mappings am
+      JOIN facts f ON am.fact_id = f.id
+    `);
+    
+    // Create a mapping from internal name to active fact ID
+    const activeFactIdMap = new Map<string, string>();
+    for (const mapping of activeMappingsResult.rows) {
+      const internalName = mapping.internal_name as string;
+      const factId = mapping.fact_id as string;
+      activeFactIdMap.set(internalName, factId);
+      
+      // If we have an active mapping for this fact, ensure it's in our activeFactMap
+      if (factIdMap.has(factId)) {
+        const factDetails = factIdMap.get(factId)!;
+        activeFactMap.set(internalName, { 
+          id: factId, 
+          calculation: factDetails.calculation 
+        });
+      }
+    }
+    
+    console.log('Active facts mapping:', Object.fromEntries(activeFactIdMap));
+    console.log('Available facts:', Object.fromEntries(activeFactMap));
     
     if (type === 'numerical' && elements && elements.length > 0) {
-      // Generate numerical formula SQL with active fact references
-      return generateNumericalSql(elements, aggregation, activeFactMap);
+      // Generate numerical formula SQL with recursive fact resolution
+      return generateNumericalSql(elements, aggregation, activeFactMap, activeFactIdMap, new Set<string>());
     } else if (type === 'categorical' && categorical) {
-      // Generate categorical formula SQL with active fact references
-      return generateCategoricalSql(categorical, aggregation, activeFactMap);
+      // Generate categorical formula SQL with recursive fact resolution
+      return generateCategoricalSql(categorical, aggregation, activeFactMap, activeFactIdMap, new Set<string>());
     } else {
       throw new Error('Invalid formula definition');
     }
@@ -380,24 +342,39 @@ async function generateSqlFromDefinition(definition: FormulaDefinition): Promise
   }
 }
 
-// Generate SQL for numerical formula
+// Generate SQL for numerical formula with recursive fact resolution
 function generateNumericalSql(
   elements: NumericalFormulaElement[], 
   aggregation: string,
-  activeFactMap?: Map<string, string>
+  activeFactMap: Map<string, { id: string, calculation: string }>,
+  activeFactIdMap: Map<string, string>,
+  visitedFacts: Set<string>
 ): string {
   try {
     // Build the expression from elements
     let expression = '';
     
+    // Core fact columns directly from sales_data table
+    const coreFactColumns = ['revenue', 'units', 'cost_per_unit', 'cost_total', 'price_point'];
+    
+    // Use the shared helper function for resolving fact references
+    const resolveFactReference = (factRef: string, factType: 'left' | 'right', visitedSet: Set<string>) => {
+      return resolveFactReferenceHelper(
+        factRef, 
+        factType, 
+        visitedSet, 
+        elements, 
+        activeFactMap, 
+        activeFactIdMap, 
+        coreFactColumns
+      );
+    };
+    
     elements.forEach((element, index) => {
       if (index === 0) {
-        // First element
-        // Use leftFactId if specified, or lookup the active fact ID for this internal name
-        const factRef = (element as any).leftFactId || 
-          (activeFactMap && element.left && activeFactMap.get(element.left)) || 
-          element.left;
-        expression = factRef;
+        // First element - resolve the left operand
+        const resolvedLeft = resolveFactReference(element.left, 'left', visitedFacts);
+        expression = resolvedLeft;
       } else {
         // Use the result of previous calculations as the left operand
         expression = `(${expression})`;
@@ -408,14 +385,14 @@ function generateNumericalSql(
       
       // Add right operand
       if (element.rightType === 'fact') {
-        // Use rightFactId if specified, or lookup the active fact ID for this internal name
-        const factRef = (element as any).rightFactId || 
-          (activeFactMap && element.right && activeFactMap.get(element.right)) || 
-          element.right;
-        expression += factRef;
+        // Resolve the right fact reference
+        const resolvedRight = element.right ? 
+          resolveFactReference(element.right, 'right', visitedFacts) : 
+          '0';
+        expression += resolvedRight;
       } else {
         // For constants, use the numeric value
-        expression += element.rightValue ? element.rightValue.toString() : '0';
+        expression += element.rightValue !== undefined ? element.rightValue.toString() : '0';
       }
     });
     
@@ -425,27 +402,29 @@ function generateNumericalSql(
       aggregationFunction = 'SUM';
     } else if (aggregation === 'weightedAverage') {
       // For weighted average, we'll use SUM(expr * units) / SUM(units)
-      return `SELECT SUM((${expression}) * units) / SUM(units) AS result FROM sales_data`;
+      return `SELECT SUM((${expression}) * units) / NULLIF(SUM(units), 0) AS result FROM sales_data`;
     }
     
     // Special case: handle division formulas (like avg_price = revenue / units) separately
     // to avoid aggregation nesting issues
     if (elements.length === 1 && elements[0].operator === '/' && elements[0].rightType === 'fact') {
-      const leftCol = elements[0].left;
-      const rightCol = elements[0].right;
+      const leftCol = resolveFactReference(elements[0].left, 'left', visitedFacts);
+      const rightCol = elements[0].right ? 
+        resolveFactReference(elements[0].right, 'right', visitedFacts) : 
+        'units';
+      
+      console.log(`Division formula detected: ${leftCol} / ${rightCol}`);
       
       // If the formula is specifically for average price (revenue/units)
-      if ((leftCol === 'revenue' || (leftCol && leftCol.includes('revenue'))) && 
-          (rightCol === 'units' || (rightCol && rightCol.includes('units')))) {
-        // For average price, directly use the columns with special handling
-        return `SELECT SUM(CASE WHEN revenue IS NULL THEN 0 ELSE revenue END) / 
-                NULLIF(SUM(CASE WHEN units IS NULL THEN 0 ELSE units END), 0) AS result 
-                FROM sales_data`;
+      if ((leftCol.includes('revenue')) && (rightCol.includes('units'))) {
+        // For average price, use division with NULLIF to handle potential division by zero
+        return `SELECT SUM(${leftCol}) / NULLIF(SUM(${rightCol}), 0) AS result FROM sales_data`;
       }
       
       return `SELECT SUM(${leftCol}) / NULLIF(SUM(${rightCol}), 0) AS result FROM sales_data`;
     }
     
+    console.log(`Generated numeric expression: ${expression}`);
     return `SELECT ${aggregationFunction}(${expression}) AS result FROM sales_data`;
   } catch (error) {
     console.error('Error generating numerical SQL:', error);
@@ -453,21 +432,112 @@ function generateNumericalSql(
   }
 }
 
-// Generate SQL for categorical formula
+// Generate SQL for categorical formula with recursive fact resolution
 function generateCategoricalSql(
   categorical: CategoricalFormula, 
   aggregation: string,
-  activeFactMap?: Map<string, string>
+  activeFactMap: Map<string, { id: string, calculation: string }>,
+  activeFactIdMap: Map<string, string>,
+  visitedFacts: Set<string>
 ): string {
   try {
     const { condition, thenValue, elseValue } = categorical;
     
-    // Build CASE WHEN expression
-    // Use factId if specified, or lookup the active fact ID for this internal name
-    const factReference = (condition as any).factId || 
-      (activeFactMap && condition.fact && activeFactMap.get(condition.fact)) || 
-      condition.fact;
-    const caseExpression = `CASE WHEN ${factReference} ${condition.operator} ${condition.value} THEN '${thenValue}' ELSE '${elseValue}' END`;
+    // Core fact columns directly from sales_data table
+    const coreFactColumns = ['revenue', 'units', 'cost_per_unit', 'cost_total', 'price_point'];
+    
+    // Helper function to recursively resolve a fact reference
+    function resolveFactReference(factRef: string, visitedSet: Set<string>): string {
+      // Prevent circular references
+      if (visitedSet.has(factRef)) {
+        console.warn(`Circular reference detected for fact: ${factRef}`);
+        return factRef; // Use the original reference to avoid infinite recursion
+      }
+      
+      // Direct reference to a core column
+      if (coreFactColumns.includes(factRef)) {
+        return factRef;
+      }
+      
+      // Check if it's a specific fact ID pattern (e.g., "1_core_revenue")
+      const isFactId = /^\d+_[a-zA-Z0-9_]+$/.test(factRef);
+      
+      // The internal name we'll use to look up active facts
+      let internalName = factRef;
+      
+      // If it's a fact ID, extract the internal name part
+      if (isFactId) {
+        const parts = factRef.split('_');
+        if (parts.length >= 3) {
+          internalName = parts.slice(2).join('_');
+        }
+      }
+      
+      // First check if we have an active mapping for this internal name
+      let specificFactId = activeFactIdMap.get(internalName);
+      
+      // If we have a specific ID in the condition, use that instead
+      if ((condition as any).factId) {
+        specificFactId = (condition as any).factId;
+      }
+      
+      // If we have an active fact, resolve its calculation
+      if (activeFactMap.has(internalName)) {
+        // Mark this fact as visited to prevent circular references
+        const newVisitedSet = new Set(visitedSet);
+        newVisitedSet.add(factRef);
+        
+        const factDetails = activeFactMap.get(internalName)!;
+        const calculation = factDetails.calculation;
+        
+        console.log(`Resolving categorical fact reference: ${factRef} (${internalName}) with calculation: ${calculation}`);
+        
+        // Check if it's a simple column reference or a constant
+        if (calculation.match(/SELECT\s+(\w+)\s+FROM\s+sales_data/i)) {
+          // Simple column reference, extract the column name
+          const match = calculation.match(/SELECT\s+(\w+)\s+FROM\s+sales_data/i);
+          if (match && match[1]) {
+            const columnName = match[1];
+            return columnName;
+          }
+        }
+        
+        // Check for constant multiplication pattern (e.g., "SELECT revenue * 1000 AS result FROM sales_data")
+        const constMultiplyMatch = calculation.match(/SELECT\s+(\w+)\s*\*\s*(\d+\.?\d*|\.\d+)\s+AS\s+result\s+FROM\s+sales_data/i);
+        if (constMultiplyMatch) {
+          const columnName = constMultiplyMatch[1];
+          const multiplier = constMultiplyMatch[2];
+          return `(${columnName} * ${multiplier})`;
+        }
+        
+        // For other complex calculations, we need to extract the calculation part
+        // from the "SELECT {calculation} AS result FROM sales_data" pattern
+        const complexMatch = calculation.match(/SELECT\s+(.*?)\s+AS\s+result\s+FROM\s+sales_data/i);
+        if (complexMatch && complexMatch[1]) {
+          const extractedCalc = complexMatch[1].trim();
+          // Further process the extracted calculation to resolve any nested fact references
+          return extractedCalc;
+        }
+        
+        // Default fallback - use the fact reference as is
+        return factRef;
+      }
+      
+      // If no active mapping, use the core column if available
+      if (coreFactColumns.includes(internalName)) {
+        return internalName;
+      }
+      
+      // Default fallback
+      return factRef;
+    }
+    
+    // Resolve the fact reference in the condition
+    const resolvedFactRef = resolveFactReference(condition.fact, visitedFacts);
+    
+    console.log(`Resolved categorical condition: ${resolvedFactRef} ${condition.operator} ${condition.value}`);
+    
+    const caseExpression = `CASE WHEN ${resolvedFactRef} ${condition.operator} ${condition.value} THEN '${thenValue}' ELSE '${elseValue}' END`;
     
     // For categorical formulas, the aggregation doesn't really apply in the same way,
     // but we'll count the occurrences of each category
