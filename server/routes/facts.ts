@@ -21,7 +21,7 @@ factsRouter.get('/', async (_req: Request, res: Response) => {
 factsRouter.get('/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const [fact] = await db.select().from(facts).where(eq(facts.id, id));
+    const [fact] = await db.select().from(facts).where(eq(facts.fact_id, id));
     
     if (!fact) {
       return res.status(404).json({ error: 'Fact not found' });

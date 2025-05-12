@@ -42,6 +42,7 @@ export type SalesData = typeof salesData.$inferSelect;
 // Formula schema
 export const formulas = pgTable("formulas", {
   id: serial("id").primaryKey(),
+  fact_id: varchar("fact_id", { length: 100 }).references(() => facts.fact_id), // Added fact_id reference
   name: text("name").notNull().unique(),
   type: text("type").notNull(), // 'numerical' or 'categorical'
   definition: jsonb("definition").notNull(),
@@ -59,7 +60,7 @@ export type Formula = typeof formulas.$inferSelect;
 
 // Facts table
 export const facts = pgTable("facts", {
-  id: varchar("id", { length: 100 }).primaryKey(),
+  fact_id: varchar("fact_id", { length: 100 }).primaryKey(), // Renamed from 'id' to 'fact_id'
   id_index: integer("id_index").notNull(), // Numeric part of the ID for easier tracking
   internal_name: varchar("internal_name", { length: 100 }).notNull(),
   user_friendly_name: varchar("user_friendly_name", { length: 255 }).notNull(),
@@ -81,7 +82,7 @@ export type Fact = typeof facts.$inferSelect;
 // Active mappings table
 export const activeMappings = pgTable("active_mappings", {
   internal_name: varchar("internal_name", { length: 100 }).primaryKey(),
-  fact_id: varchar("fact_id", { length: 100 }).notNull().references(() => facts.id),
+  fact_id: varchar("fact_id", { length: 100 }).notNull().references(() => facts.fact_id),
   mapped_at: timestamp("mapped_at").defaultNow().notNull(),
   mapped_by: varchar("mapped_by", { length: 100 }).notNull()
 });
@@ -96,7 +97,7 @@ export type ActiveMapping = typeof activeMappings.$inferSelect;
 // Fact versions table
 export const factVersions = pgTable("fact_versions", {
   version_id: serial("version_id").primaryKey(),
-  fact_id: varchar("fact_id", { length: 100 }).notNull().references(() => facts.id),
+  fact_id: varchar("fact_id", { length: 100 }).notNull().references(() => facts.fact_id),
   calculation: text("calculation").notNull(),
   user_friendly_name: varchar("user_friendly_name", { length: 255 }).notNull(),
   updated_at: timestamp("updated_at").defaultNow().notNull(),
