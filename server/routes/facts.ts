@@ -276,7 +276,7 @@ factsRouter.delete('/:id', async (req: Request, res: Response) => {
     
     // Delete the fact
     await db.delete(facts)
-      .where(eq(facts.id, id));
+      .where(eq(facts.fact_id, id));
     
     res.status(204).send();
   } catch (error) {
@@ -291,7 +291,7 @@ factsRouter.get('/:id/versions', async (req: Request, res: Response) => {
     const { id } = req.params;
     
     // Check if fact exists
-    const [fact] = await db.select().from(facts).where(eq(facts.id, id));
+    const [fact] = await db.select().from(facts).where(eq(facts.fact_id, id));
     
     if (!fact) {
       return res.status(404).json({ error: 'Fact not found' });
@@ -317,7 +317,7 @@ factsRouter.post('/:id/revert/:versionId', async (req: Request, res: Response) =
     const { updated_by = 'system' } = req.body;
     
     // Check if fact exists
-    const [fact] = await db.select().from(facts).where(eq(facts.id, id));
+    const [fact] = await db.select().from(facts).where(eq(facts.fact_id, id));
     
     if (!fact) {
       return res.status(404).json({ error: 'Fact not found' });
@@ -351,7 +351,7 @@ factsRouter.post('/:id/revert/:versionId', async (req: Request, res: Response) =
         calculation: version.calculation,
         updated_at: new Date()
       })
-      .where(eq(facts.id, id))
+      .where(eq(facts.fact_id, id))
       .returning();
     
     // Create a new version entry for the revert
