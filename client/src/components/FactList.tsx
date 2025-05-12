@@ -481,12 +481,12 @@ export default function FactList({ onViewVersions }: FactListProps) {
           <form onSubmit={handleEditSubmit}>
             <div className="grid gap-4 py-4">
               <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="edit-id" className="text-right">
+                <Label htmlFor="edit-fact-id" className="text-right">
                   ID
                 </Label>
                 <Input
-                  id="edit-id"
-                  value={formState.id}
+                  id="edit-fact-id"
+                  value={formState.fact_id}
                   className="col-span-3"
                   disabled
                 />
