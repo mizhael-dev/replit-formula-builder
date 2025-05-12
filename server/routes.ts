@@ -254,11 +254,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const revenueCalc = revenueFactResult.rows[0].calculation as string;
           console.log(`Found active revenue calculation: ${revenueCalc}`);
           
-          // Extract multiplier from revenue * X pattern, using a more lenient regex
-          const multiplierMatch = revenueCalc.match(/[Rr]evenue\s*\*\s*(\d+)/);
-          if (multiplierMatch && multiplierMatch[1]) {
-            revenueMultiplier = parseFloat(multiplierMatch[1]);
-            console.log(`Found revenue multiplier: ${revenueMultiplier}`);
+          // Try to match both 'SUM(revenue) * X' and 'revenue * X' patterns
+          const sumMultiplierMatch = revenueCalc.match(/SUM\s*\(\s*revenue\s*\)\s*\*\s*(\d+)/i);
+          if (sumMultiplierMatch && sumMultiplierMatch[1]) {
+            revenueMultiplier = parseFloat(sumMultiplierMatch[1]);
+            console.log(`Found SUM revenue multiplier: ${revenueMultiplier}`);
+          } else {
+            // Fallback to the simpler pattern
+            const multiplierMatch = revenueCalc.match(/[Rr]evenue\s*\*\s*(\d+)/);
+            if (multiplierMatch && multiplierMatch[1]) {
+              revenueMultiplier = parseFloat(multiplierMatch[1]);
+              console.log(`Found revenue multiplier: ${revenueMultiplier}`);
+            }
           }
         }
         

@@ -338,8 +338,24 @@ export default function Home() {
                 return; // Stop processing and wait for user input
               }
               
-              // Join the expressions properly - don't always use + as the join operator
-              calculation += `${expressionParts.join(' ')} AS result FROM sales_data`;
+              // For numerical formulas, we need to apply the appropriate aggregation
+              // When there's a multiplication (revenue * 1000), we need to ensure SUM is applied properly
+              if (expressionParts.length === 1 && expressionParts[0].includes('*') && 
+                  (expressionParts[0].startsWith('revenue') || expressionParts[0].includes('units'))) {
+                // Special handling for core column multiplier like revenue * 1000
+                const parts = expressionParts[0].split('*').map(p => p.trim());
+                if (parts.length === 2) {
+                  const column = parts[0];
+                  const multiplier = parts[1];
+                  calculation += `SUM(${column}) * ${multiplier} AS result FROM sales_data`;
+                  console.log(`Generated special calculation for multiplier: ${calculation}`);
+                } else {
+                  calculation += `SUM(${expressionParts.join(' ')}) AS result FROM sales_data`;
+                }
+              } else {
+                // Standard case - wrap the entire expression in aggregation
+                calculation += `${expressionParts.join(' ')} AS result FROM sales_data`;
+              }
             }
           } else if (editingDefinition.type === "categorical") {
             // Convert categorical formula to SQL
@@ -362,7 +378,21 @@ export default function Home() {
             }
           }
           
-          // Update the fact with the new calculation
+          // Log and update the fact with the new calculation
+          console.log(`Updating fact ${createdFactId} with calculation:`, calculation);
+          
+          // Validate calculation isn't empty
+          if (!calculation || calculation === 'SELECT  AS result FROM sales_data') {
+            console.error('Empty calculation detected, using fallback');
+            if (editingDefinition.type === 'numerical' && editingDefinition.elements?.length === 1) {
+              const element = editingDefinition.elements[0];
+              if (element.rightType === 'constant' && element.operator === '*') {
+                calculation = `SELECT SUM(${element.left}) * ${element.rightValue} AS result FROM sales_data`;
+                console.log('Applied fallback calculation:', calculation);
+              }
+            }
+          }
+          
           await updateFact(createdFactId, {
             calculation,
             user_friendly_name: currentFormula.name
