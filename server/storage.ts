@@ -2,10 +2,218 @@ import {
   users, type User, type InsertUser,
   type Formula, type InsertFormula,
   salesData, type SalesData,
-  facts, type Fact
+  facts, type Fact,
+  activeMappings,
+  type FormulaDefinition
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, not, isNull, sql } from "drizzle-orm";
+
+// Helper function to generate SQL from a formula definition
+async function generateSqlFromDefinition(
+  definition: FormulaDefinition,
+  internalName?: string
+): Promise<string> {
+  try {
+    // Default calculation
+    let sqlQuery = "SELECT 0 AS result FROM sales_data";
+    
+    // Different SQL generation based on formula type
+    if (definition.type === "numerical" && definition.elements) {
+      // Get active facts for replacement
+      const activeFactsMappingRows = await db.select().from(activeMappings);
+      const activeFactsMapping: Record<string, string> = {};
+      
+      // Create mapping of internal_name -> fact_id
+      activeFactsMappingRows.forEach(mapping => {
+        activeFactsMapping[mapping.internal_name] = mapping.fact_id;
+      });
+      
+      // Get all facts for their calculations
+      const allFacts = await db.select().from(facts);
+      const availableFacts: Record<string, { id: string, calculation: string }> = {};
+      
+      // Create lookup for fact internal_name -> calculation
+      allFacts.forEach(fact => {
+        if (fact.internal_name) {
+          availableFacts[fact.internal_name] = {
+            id: fact.fact_id,
+            calculation: fact.calculation || ''
+          };
+        }
+      });
+      
+      console.log('Active facts mapping:', activeFactsMapping);
+      console.log('Available facts:', availableFacts);
+      
+      // Special handling for avg_price formula
+      if (internalName === 'avg_price') {
+        console.log('Special handling for average price formula (revenue/units)');
+        
+        // Check if there's a division operation with revenue/units
+        const isAvgPriceFormula = definition.elements.length === 1 && 
+                                 definition.elements[0].operator === '/' &&
+                                 definition.elements[0].left === 'revenue' && 
+                                 definition.elements[0].right === 'units';
+        
+        if (isAvgPriceFormula) {
+          // Find the active revenue fact
+          const revenueFactId = activeFactsMapping['revenue'];
+          if (revenueFactId) {
+            const revenueFact = allFacts.find(f => f.fact_id === revenueFactId);
+            if (revenueFact) {
+              console.log('Found active revenue calculation:', revenueFact.calculation);
+              
+              // For average price, we need a special formula to divide sums
+              // Detect if revenue calculation is already SUM(revenue)
+              if (revenueFact.calculation.includes('SUM(revenue)')) {
+                sqlQuery = 'SELECT SUM(revenue) / NULLIF(SUM(units), 0) AS result FROM sales_data';
+              } else {
+                // Use specialized SQL for avg_price to ensure proper division
+                sqlQuery = 'SELECT SUM(revenue * 1) / NULLIF(SUM(units), 0) AS result FROM sales_data';
+              }
+              
+              console.log(`Using specialized SQL for avg_price: ${sqlQuery}`);
+              return sqlQuery;
+            }
+          }
+        }
+      }
+      
+      // Track visited facts to avoid circular references
+      const visitedFacts = new Set<string>();
+      if (internalName) {
+        visitedFacts.add(internalName);
+      }
+      
+      // Build the numerical expression
+      let expression = '';
+      const elements = definition.elements || [];
+      
+      // Helper function to resolve fact references in calculations
+      const resolveFactReference = (factRef: string, side: 'left' | 'right'): string => {
+        // If we've already visited this fact, use it directly to avoid circularity
+        if (visitedFacts.has(factRef)) {
+          return factRef;
+        }
+        
+        // Add to visited facts to prevent future circularity
+        visitedFacts.add(factRef);
+        
+        // Check if this is a reference to an active fact
+        const activeFactId = activeFactsMapping[factRef];
+        if (activeFactId) {
+          // Get the calculation for this fact
+          const factCalc = availableFacts[factRef]?.calculation;
+          if (factCalc) {
+            console.log(`Resolving fact reference: ${factRef} (${factRef}) with calculation: ${factCalc}`);
+            
+            // If the calculation contains "SUM(...)" pattern
+            const sumMatch = factCalc.match(/SUM\((.*?)\)/i);
+            if (sumMatch && sumMatch[1]) {
+              return sumMatch[1].trim();
+            }
+            
+            // If the calculation contains "AVG(...)" pattern
+            const avgMatch = factCalc.match(/AVG\((.*?)\)/i);
+            if (avgMatch && avgMatch[1]) {
+              return avgMatch[1].trim();
+            }
+            
+            // For multiplier patterns like SUM(column) * constant
+            const constMultiplyMatch = factCalc.match(/SUM\((.*?)\)\s*\*\s*(\d+)/i);
+            if (constMultiplyMatch) {
+              const columnName = constMultiplyMatch[1];
+              const multiplier = constMultiplyMatch[2];
+              return `(${columnName} * ${multiplier})`;
+            }
+            
+            // For other complex calculations, we need to extract the calculation part
+            // from the "SELECT {calculation} AS result FROM sales_data" pattern
+            const complexMatch = factCalc.match(/SELECT\s+(.*?)\s+AS\s+result\s+FROM\s+sales_data/i);
+            if (complexMatch && complexMatch[1]) {
+              const extractedCalc = complexMatch[1].trim();
+              // Further process the extracted calculation to resolve any nested fact references
+              return extractedCalc;
+            }
+            
+            // Default fallback - use the fact reference as is
+            return factRef;
+          }
+        }
+        
+        // If no active mapping or calculation, just use the fact reference as is
+        const coreFactColumns = ['units', 'revenue', 'cost_per_unit', 'cost_total'];
+        if (coreFactColumns.includes(factRef)) {
+          return factRef;
+        }
+        
+        // Default fallback
+        return factRef;
+      };
+      
+      // Check for special cases (division formulas)
+      if (elements.length === 1 && elements[0].operator === '/' && 
+          elements[0].rightType === 'fact' && elements[0].right) {
+        // Division formula (e.g., revenue / units)
+        const leftFact = resolveFactReference(elements[0].left, 'left');
+        const rightFact = resolveFactReference(elements[0].right, 'right');
+        
+        console.log(`Division formula detected: ${leftFact} / ${rightFact}`);
+        sqlQuery = `SELECT SUM(${leftFact}) / NULLIF(SUM(${rightFact}), 0) AS result FROM sales_data`;
+        return sqlQuery;
+      }
+      
+      // Process each element to build the expression
+      elements.forEach((element, index) => {
+        if (index === 0) {
+          // First element - resolve the left operand
+          const resolvedLeft = resolveFactReference(element.left, 'left');
+          expression = resolvedLeft;
+        } else {
+          // Use the result of previous calculations as the left operand
+          expression = `(${expression})`;
+        }
+        
+        // Add operator
+        expression += ` ${element.operator} `;
+        
+        // Add right operand
+        if (element.rightType === 'fact' && element.right) {
+          // Resolve the right fact reference
+          const resolvedRight = resolveFactReference(element.right, 'right');
+          expression += resolvedRight;
+        } else {
+          // For constants, use the numeric value
+          expression += element.rightValue !== undefined ? element.rightValue.toString() : '0';
+        }
+      });
+      
+      // Check if any elements involve core columns that require SUMs
+      const containsCoreColumn = elements.some(element => 
+        ['units', 'revenue', 'cost_total'].includes(element.left) || 
+        (element.rightType === 'fact' && element.right && 
+         ['units', 'revenue', 'cost_total'].includes(element.right))
+      );
+      
+      // Generate final SQL based on aggregation and expression
+      if (containsCoreColumn || definition.aggregation === 'sum') {
+        sqlQuery = `SELECT SUM(${expression}) AS result FROM sales_data`;
+      } else {
+        sqlQuery = `SELECT ${expression} AS result FROM sales_data`;
+      }
+    } else if (definition.type === "categorical" && definition.categorical) {
+      // Categorical formula (not implemented in this example)
+      const categorical = definition.categorical;
+      sqlQuery = `SELECT CASE WHEN ${categorical.condition.fact} ${categorical.condition.operator} ${categorical.condition.value} THEN '${categorical.thenValue}' ELSE '${categorical.elseValue}' END AS result FROM sales_data`;
+    }
+    
+    return sqlQuery;
+  } catch (error) {
+    console.error('Error generating SQL from definition:', error);
+    return 'SELECT 0 AS result FROM sales_data';
+  }
+}
 
 // Storage interface
 export interface IStorage {
@@ -216,7 +424,68 @@ export class DatabaseStorage implements IStorage {
       );
       
       if (!fact) {
-        return undefined;
+        console.log(`No fact found for formula ID ${id}, looking for exact fact match`);
+        
+        // Try to find by fact_id if it's provided
+        if (formula.fact_id) {
+          const [factByFactId] = await db.select().from(facts).where(
+            eq(facts.fact_id, formula.fact_id)
+          );
+          
+          if (factByFactId) {
+            console.log(`Found fact by fact_id ${formula.fact_id}`);
+            // Use this fact instead
+            const factToUpdate = factByFactId;
+            
+            // Prepare update data for direct fact_id match
+            const directUpdateData: Partial<Fact> = {
+              updated_at: new Date()
+            };
+            
+            if (formula.name) {
+              directUpdateData.user_friendly_name = formula.name;
+            }
+            
+            if (formula.definition) {
+              directUpdateData.formula_definition = formula.definition;
+            }
+            
+            if (formula.type) {
+              directUpdateData.formula_type = formula.type;
+            }
+            
+            if (formula.aggregation) {
+              directUpdateData.aggregation = formula.aggregation;
+            }
+            
+            // Generate calculation SQL based on formula definition
+            if (formula.definition) {
+              try {
+                // Generate SQL for the updated formula definition
+                directUpdateData.calculation = await generateSqlFromDefinition(
+                  formula.definition as FormulaDefinition,
+                  factToUpdate.internal_name
+                );
+                console.log(`Generated SQL for ${factToUpdate.fact_id}:`, directUpdateData.calculation);
+              } catch (sqlError) {
+                console.error('Error generating SQL for formula update:', sqlError);
+                // Use default calculation if generation fails
+                directUpdateData.calculation = 'SELECT 0 AS result FROM sales_data';
+              }
+            }
+            
+            // Update the fact
+            const [directUpdatedFact] = await db
+              .update(facts)
+              .set(directUpdateData)
+              .where(eq(facts.fact_id, factToUpdate.fact_id))
+              .returning();
+            
+            return this.factToFormula(directUpdatedFact);
+          }
+        }
+        
+        return undefined; // No matching fact found
       }
       
       // Prepare the update data
@@ -235,6 +504,20 @@ export class DatabaseStorage implements IStorage {
       
       if (formula.definition) {
         updateData.formula_definition = formula.definition;
+        
+        // Generate calculation SQL based on formula definition
+        try {
+          // Generate SQL for the updated formula definition
+          updateData.calculation = await generateSqlFromDefinition(
+            formula.definition as FormulaDefinition,
+            fact.internal_name
+          );
+          console.log(`Generated SQL for ${fact.fact_id}:`, updateData.calculation);
+        } catch (sqlError) {
+          console.error('Error generating SQL for formula update:', sqlError);
+          // Use default calculation if generation fails
+          updateData.calculation = 'SELECT 0 AS result FROM sales_data';
+        }
       }
       
       if (formula.type) {
