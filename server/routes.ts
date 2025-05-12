@@ -192,15 +192,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Delete each matching inactive fact
       for (const fact of inactiveFacts) {
-        console.log(`Deleting fact ${fact.id} associated with formula ${id}`);
+        console.log(`Deleting fact ${fact.fact_id} associated with formula ${id}`);
         
         // Delete related fact versions
         await db.delete(factVersions)
-          .where(eq(factVersions.fact_id, fact.id));
+          .where(eq(factVersions.fact_id, fact.fact_id));
         
         // Delete the fact
         await db.delete(factsTable)
-          .where(eq(factsTable.id, fact.id));
+          .where(eq(factsTable.fact_id, fact.fact_id));
       }
       
       // Delete formula

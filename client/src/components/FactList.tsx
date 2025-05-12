@@ -34,7 +34,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useLocation } from 'wouter';
 
 interface Fact {
-  id: string;
+  fact_id: string;
   internal_name: string;
   user_friendly_name: string;
   calculation: string;
@@ -75,7 +75,7 @@ export default function FactList({ onViewVersions }: FactListProps) {
   
   // Form state
   const [formState, setFormState] = useState({
-    id: '',
+    fact_id: '',
     internal_name: '',
     user_friendly_name: '',
     calculation: '',
@@ -85,7 +85,7 @@ export default function FactList({ onViewVersions }: FactListProps) {
   // Reset form when dialog closes
   const resetForm = () => {
     setFormState({
-      id: '',
+      fact_id: '',
       internal_name: '',
       user_friendly_name: '',
       calculation: '',

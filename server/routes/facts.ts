@@ -167,7 +167,7 @@ factsRouter.delete('/:id', async (req: Request, res: Response) => {
     const { id } = req.params;
     
     // Check if fact exists
-    const [existingFact] = await db.select().from(facts).where(eq(facts.id, id));
+    const [existingFact] = await db.select().from(facts).where(eq(facts.fact_id, id));
     
     if (!existingFact) {
       return res.status(404).json({ error: 'Fact not found' });
