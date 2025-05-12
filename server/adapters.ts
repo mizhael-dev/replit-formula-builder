@@ -43,30 +43,40 @@ export function factToFormula(fact: Fact): Formula {
  * Get all facts that represent formulas (non-core facts with formula_definition)
  */
 export async function getAllFormulaFacts(): Promise<Fact[]> {
-  return await db.select()
-    .from(facts)
-    .where(
-      and(
-        eq(facts.is_core, false),
-        isNotNull(facts.formula_definition)
-      )
-    );
+  try {
+    return await db.select()
+      .from(facts)
+      .where(
+        and(
+          eq(facts.is_core, false),
+          isNotNull(facts.formula_definition)
+        )
+      );
+  } catch (error) {
+    console.error('Error in getAllFormulaFacts:', error);
+    return [];
+  }
 }
 
 /**
  * Get a specific fact that represents a formula by ID
  */
 export async function getFormulaFactById(id: number): Promise<Fact | undefined> {
-  const [fact] = await db.select()
-    .from(facts)
-    .where(
-      and(
-        eq(facts.id_index, id),
-        eq(facts.is_core, false),
-        isNotNull(facts.formula_definition)
-      )
-    );
-  return fact;
+  try {
+    const [fact] = await db.select()
+      .from(facts)
+      .where(
+        and(
+          eq(facts.id_index, id),
+          eq(facts.is_core, false),
+          isNotNull(facts.formula_definition)
+        )
+      );
+    return fact;
+  } catch (error) {
+    console.error(`Error in getFormulaFactById(${id}):`, error);
+    return undefined;
+  }
 }
 
 /**
