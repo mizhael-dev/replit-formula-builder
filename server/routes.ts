@@ -7,7 +7,8 @@ import {
   insertFormulaSchema, 
   FormulaDefinition, 
   NumericalFormulaElement,
-  CategoricalFormula
+  CategoricalFormula,
+  facts as factsTable
 } from "@shared/schema";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
@@ -167,6 +168,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const existingFormula = await storage.getFormula(id);
       if (!existingFormula) {
         return res.status(404).json({ message: 'Formula not found' });
+      }
+      
+      // Extract the formula name which is often used as the fact name
+      const formulaName = existingFormula.name;
+      
+      // Check if there's an active fact with the same name as the formula
+      const factsResult = await db.select().from(factsTable)
+        .where(sql`(is_active = true AND user_friendly_name = ${formulaName})`);
+      
+      if (factsResult && factsResult.length > 0) {
+        return res.status(400).json({ 
+          message: 'Cannot delete formula while associated fact is active. Please deactivate the fact first.' 
+        });
       }
       
       // Delete formula
