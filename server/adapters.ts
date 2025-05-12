@@ -1,4 +1,4 @@
-import { Formula, Fact } from "@shared/schema";
+import { Formula, Fact, facts } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, isNull, isNotNull } from "drizzle-orm";
 import type { FormulaDefinition } from "@shared/schema";

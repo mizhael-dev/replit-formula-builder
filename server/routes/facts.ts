@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { storage } from '../storage';
 import { db } from '../db';
 import { facts, factVersions, activeMappings } from '@shared/schema';
-import { and, eq, not, desc, sql } from 'drizzle-orm';
+import { and, eq, not, desc, sql, isNull } from 'drizzle-orm';
 
 export const factsRouter = Router();
 
@@ -277,12 +277,12 @@ factsRouter.delete('/:id', async (req: Request, res: Response) => {
       
       // Update the formula if changes were made
       if (updated) {
-        await db.update(formulas)
+        await db.update(facts)
           .set({ 
-            definition,
-            updated_at: new Date().getTime().toString()
+            formula_definition: definition,
+            updated_at: new Date()
           })
-          .where(eq(formulas.id, formula.id));
+          .where(eq(facts.fact_id, formula.fact_id));
       }
     }
     
