@@ -116,6 +116,17 @@ export function useFacts() {
     },
   });
   
+  // Toggle a fact's active status
+  const toggleFactActiveMutation = useMutation({
+    mutationFn: async (factId: string) => {
+      const res = await apiRequest('POST', `/api/facts/toggle-active/${factId}`, {});
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/facts'] });
+    },
+  });
+  
   // Revert a fact to a previous version
   const revertFactMutation = useMutation({
     mutationFn: async ({ factId, versionId, updatedBy = 'system' }: { factId: string; versionId: number; updatedBy?: string }) => {
@@ -146,6 +157,10 @@ export function useFacts() {
     return await setActiveFactMutation.mutateAsync(factId);
   };
   
+  const toggleFactActive = async (factId: string) => {
+    return await toggleFactActiveMutation.mutateAsync(factId);
+  };
+  
   const revertFact = async (factId: string, versionId: number, updatedBy?: string) => {
     return await revertFactMutation.mutateAsync({ factId, versionId, updatedBy });
   };
@@ -161,12 +176,14 @@ export function useFacts() {
     updateFact,
     deleteFact,
     setActiveFact,
+    toggleFactActive,
     revertFact,
     // Expose mutation states as well
     isCreating: createFactMutation.isPending,
     isUpdating: updateFactMutation.isPending,
     isDeleting: deleteFactMutation.isPending,
     isSettingActive: setActiveFactMutation.isPending,
+    isTogglingActive: toggleFactActiveMutation.isPending,
     isReverting: revertFactMutation.isPending,
   };
 }

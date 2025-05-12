@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { storage } from '../storage';
 import { db } from '../db';
 import { facts, factVersions, activeMappings } from '@shared/schema';
-import { and, eq, not, desc } from 'drizzle-orm';
+import { and, eq, not, desc, sql } from 'drizzle-orm';
 
 export const factsRouter = Router();
 
@@ -337,5 +337,81 @@ factsRouter.post('/set-active/:factId', async (req: Request, res: Response) => {
   } catch (error) {
     console.error('Error setting fact as active:', error);
     res.status(500).json({ error: 'Failed to set fact as active' });
+  }
+});
+
+// Toggle fact active status (allows deactivating facts that are the only one with their internal name)
+factsRouter.post('/toggle-active/:factId', async (req: Request, res: Response) => {
+  try {
+    const { factId } = req.params;
+    
+    // Check if fact exists
+    const [fact] = await db.select().from(facts).where(eq(facts.id, factId));
+    
+    if (!fact) {
+      return res.status(404).json({ error: 'Fact not found' });
+    }
+    
+    // Count how many facts exist with the same internal name
+    const factsWithSameNameCount = await db.select({ 
+      count: sql<number>`count(*)::int` 
+    })
+      .from(facts)
+      .where(eq(facts.internal_name, fact.internal_name));
+    
+    const count = factsWithSameNameCount[0].count;
+    
+    // If this is a core fact and it's active, don't allow deactivation
+    if (fact.is_core && fact.is_active) {
+      return res.status(400).json({ 
+        error: 'Cannot deactivate a core fact. Core facts must always have an active version.' 
+      });
+    }
+    
+    // If there are multiple facts with this name and this one is active, require using set-active
+    // on another fact instead of allowing direct deactivation of the current one
+    if (count > 1 && fact.is_active) {
+      return res.status(400).json({ 
+        error: 'Cannot directly deactivate this fact. Set another fact with the same internal name as active instead.' 
+      });
+    }
+    
+    // Toggle the active status
+    const newActiveStatus = !fact.is_active;
+    
+    // Update the fact's active status
+    const [updatedFact] = await db.update(facts)
+      .set({ is_active: newActiveStatus })
+      .where(eq(facts.id, factId))
+      .returning();
+    
+    // If activating, update the active mapping
+    if (newActiveStatus) {
+      await db.delete(activeMappings)
+        .where(eq(activeMappings.internal_name, fact.internal_name));
+        
+      await db.insert(activeMappings)
+        .values({
+          internal_name: fact.internal_name,
+          fact_id: factId,
+          mapped_by: 'system'
+        })
+        .onConflictDoUpdate({
+          target: activeMappings.internal_name,
+          set: {
+            fact_id: factId,
+            mapped_at: new Date()
+          }
+        });
+    } else {
+      // If deactivating, remove from active mappings
+      await db.delete(activeMappings)
+        .where(eq(activeMappings.internal_name, fact.internal_name));
+    }
+    
+    res.json(updatedFact);
+  } catch (error) {
+    console.error('Error toggling fact active status:', error);
+    res.status(500).json({ error: 'Failed to toggle fact active status' });
   }
 });
