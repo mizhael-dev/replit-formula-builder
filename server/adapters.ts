@@ -1,7 +1,7 @@
-import { formulas, facts, Formula, Fact } from "@shared/schema";
+import { Formula, Fact } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, isNull, isNotNull } from "drizzle-orm";
-import { FormulaDefinition } from "@shared/schema";
+import type { FormulaDefinition } from "@shared/schema";
 
 /**
  * Convert a formula object to a fact object

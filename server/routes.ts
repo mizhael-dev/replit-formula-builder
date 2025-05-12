@@ -4,10 +4,10 @@ import { storage } from "./storage";
 import { db } from "./db";
 import { initializeDatabase } from "./db";
 import { 
-  insertFormulaSchema, 
-  FormulaDefinition, 
-  NumericalFormulaElement,
-  CategoricalFormula,
+  type InsertFormula,
+  type FormulaDefinition, 
+  type NumericalFormulaElement,
+  type CategoricalFormula,
   facts as factsTable,
   factVersions
 } from "@shared/schema";

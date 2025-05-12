@@ -15,7 +15,13 @@ export async function migrateDatabase() {
     
     console.log('Successfully added formula fields to facts table');
     
-    // Additional migrations could be added here in the future
+    // Drop formulas table if it exists (now using facts table for everything)
+    try {
+      await pool.query(`DROP TABLE IF EXISTS formulas CASCADE;`);
+      console.log('Dropped formulas table - now using unified facts table');
+    } catch (dropError) {
+      console.error('Error dropping formulas table:', dropError);
+    }
     
     console.log('Database migrations completed successfully');
   } catch (error) {

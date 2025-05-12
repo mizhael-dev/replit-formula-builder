@@ -63,24 +63,27 @@ export const insertFactSchema = createInsertSchema(facts).omit({
 export type InsertFact = z.infer<typeof insertFactSchema>;
 export type Fact = typeof facts.$inferSelect;
 
-// Formula schema
-export const formulas = pgTable("formulas", {
-  id: serial("id").primaryKey(), // Using 'id' to match existing database structure
-  fact_id: varchar("fact_id", { length: 100 }).references(() => facts.fact_id), // Added fact_id reference
-  name: text("name").notNull().unique(),
-  type: text("type").notNull(), // 'numerical' or 'categorical'
-  definition: jsonb("definition").notNull(),
-  aggregation: text("aggregation").notNull(), // 'sum' or 'weightedAverage'
-  created_at: text("created_at").notNull(),
-  updated_at: text("updated_at").notNull(),
-});
+// Formula types for backward compatibility with UI
+// These are derived from facts table now, no separate physical table
+export type Formula = {
+  id: number;
+  fact_id: string;
+  name: string;
+  type: string;
+  definition: unknown;
+  aggregation: string;
+  created_at: string;
+  updated_at: string;
+};
 
-export const insertFormulaSchema = createInsertSchema(formulas).omit({
-  id: true,
-});
-
-export type InsertFormula = z.infer<typeof insertFormulaSchema>;
-export type Formula = typeof formulas.$inferSelect;
+export type InsertFormula = {
+  name: string;
+  type: string;
+  definition: unknown;
+  aggregation: string;
+  created_at: string;
+  updated_at: string;
+};
 
 // Active mappings table
 export const activeMappings = pgTable("active_mappings", {

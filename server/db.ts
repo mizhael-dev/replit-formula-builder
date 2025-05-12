@@ -77,20 +77,7 @@ export const initializeDatabase = async () => {
       // Run migrations on existing database for backward compatibility
       await migrateDatabase();
 
-      // Create formulas table
-      await db.execute(sql.raw(`
-        CREATE TABLE IF NOT EXISTS formulas (
-          id SERIAL PRIMARY KEY,
-          fact_id VARCHAR(100) REFERENCES facts(fact_id),
-          name TEXT NOT NULL UNIQUE,
-          type TEXT NOT NULL,
-          definition JSONB NOT NULL,
-          aggregation TEXT NOT NULL,
-          created_at TEXT NOT NULL,
-          updated_at TEXT NOT NULL
-        )
-      `));
-      console.log('Created formulas table');
+      // No separate formulas table - formulas are stored in facts table now
 
       // Create active_mappings table
       await db.execute(sql.raw(`

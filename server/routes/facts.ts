@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { storage } from '../storage';
 import { db } from '../db';
-import { facts, factVersions, activeMappings, formulas } from '@shared/schema';
+import { facts, factVersions, activeMappings } from '@shared/schema';
 import { and, eq, not, desc, sql } from 'drizzle-orm';
 
 export const factsRouter = Router();

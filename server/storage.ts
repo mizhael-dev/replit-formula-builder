@@ -1,6 +1,6 @@
 import { 
   users, type User, type InsertUser,
-  formulas, type Formula, type InsertFormula,
+  type Formula, type InsertFormula,
   salesData, type SalesData,
   facts, type Fact
 } from "@shared/schema";
