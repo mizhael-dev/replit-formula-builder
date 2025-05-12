@@ -357,17 +357,92 @@ function generateNumericalSql(
     // Core fact columns directly from sales_data table
     const coreFactColumns = ['revenue', 'units', 'cost_per_unit', 'cost_total', 'price_point'];
     
-    // Use the shared helper function for resolving fact references
-    const resolveFactReference = (factRef: string, factType: 'left' | 'right', visitedSet: Set<string>) => {
-      return resolveFactReferenceHelper(
-        factRef, 
-        factType, 
-        visitedSet, 
-        elements, 
-        activeFactMap, 
-        activeFactIdMap, 
-        coreFactColumns
-      );
+    // Use inline arrow function instead of function declaration to avoid strict mode issues
+    const resolveFactReference = (factRef: string, factType: 'left' | 'right', visitedSet: Set<string>): string => {
+      // Prevent circular references
+      if (visitedSet.has(factRef)) {
+        console.warn(`Circular reference detected for fact: ${factRef}`);
+        return factRef; // Use the original reference to avoid infinite recursion
+      }
+      
+      // Direct reference to a core column
+      if (coreFactColumns.includes(factRef)) {
+        return factRef;
+      }
+      
+      // Check if it's a specific fact ID pattern (e.g., "1_core_revenue")
+      const isFactId = /^\d+_[a-zA-Z0-9_]+$/.test(factRef);
+      
+      // The internal name we'll use to look up active facts
+      let internalName = factRef;
+      
+      // If it's a fact ID, extract the internal name part
+      if (isFactId) {
+        const parts = factRef.split('_');
+        if (parts.length >= 3) {
+          internalName = parts.slice(2).join('_');
+        }
+      }
+      
+      // First check if we have an active mapping for this internal name
+      let specificFactId = activeFactIdMap.get(internalName);
+      
+      // If we have a specific ID in the formula element, use that instead
+      if (factType === 'left' && (elements[0] as any).leftFactId) {
+        specificFactId = (elements[0] as any).leftFactId;
+      } else if (factType === 'right' && (elements[0] as any).rightFactId) {
+        specificFactId = (elements[0] as any).rightFactId;
+      }
+      
+      // If we have an active fact, resolve its calculation
+      if (activeFactMap.has(internalName)) {
+        // Mark this fact as visited to prevent circular references
+        const newVisitedSet = new Set(visitedSet);
+        newVisitedSet.add(factRef);
+        
+        const factDetails = activeFactMap.get(internalName)!;
+        const calculation = factDetails.calculation;
+        
+        console.log(`Resolving fact reference: ${factRef} (${internalName}) with calculation: ${calculation}`);
+        
+        // Check if it's a simple column reference or a constant
+        if (calculation.match(/SELECT\s+(\w+)\s+FROM\s+sales_data/i)) {
+          // Simple column reference, extract the column name
+          const match = calculation.match(/SELECT\s+(\w+)\s+FROM\s+sales_data/i);
+          if (match && match[1]) {
+            const columnName = match[1];
+            return columnName;
+          }
+        }
+        
+        // Check for constant multiplication pattern (e.g., "SELECT revenue * 1000 AS result FROM sales_data")
+        const constMultiplyMatch = calculation.match(/SELECT\s+(\w+)\s*\*\s*(\d+\.?\d*|\.\d+)\s+AS\s+result\s+FROM\s+sales_data/i);
+        if (constMultiplyMatch) {
+          const columnName = constMultiplyMatch[1];
+          const multiplier = constMultiplyMatch[2];
+          return `(${columnName} * ${multiplier})`;
+        }
+        
+        // For other complex calculations, we need to extract the calculation part
+        // from the "SELECT {calculation} AS result FROM sales_data" pattern
+        const complexMatch = calculation.match(/SELECT\s+(.*?)\s+AS\s+result\s+FROM\s+sales_data/i);
+        if (complexMatch && complexMatch[1]) {
+          const extractedCalc = complexMatch[1].trim();
+          // Further process the extracted calculation to resolve any nested fact references
+          return extractedCalc;
+        }
+        
+        // Default fallback - use the fact reference as is
+        return factRef;
+      }
+      
+      // If no active mapping, use the core column if available
+      if (coreFactColumns.includes(internalName)) {
+        return internalName;
+      }
+      
+      // Default fallback
+      return factRef;
     };
     
     elements.forEach((element, index) => {
@@ -446,8 +521,8 @@ function generateCategoricalSql(
     // Core fact columns directly from sales_data table
     const coreFactColumns = ['revenue', 'units', 'cost_per_unit', 'cost_total', 'price_point'];
     
-    // Helper function to recursively resolve a fact reference
-    function resolveFactReference(factRef: string, visitedSet: Set<string>): string {
+    // Use an inline arrow function to avoid strict mode issues
+    const resolveFactReference = (factRef: string, visitedSet: Set<string>): string => {
       // Prevent circular references
       if (visitedSet.has(factRef)) {
         console.warn(`Circular reference detected for fact: ${factRef}`);
@@ -530,7 +605,7 @@ function generateCategoricalSql(
       
       // Default fallback
       return factRef;
-    }
+    };
     
     // Resolve the fact reference in the condition
     const resolvedFactRef = resolveFactReference(condition.fact, visitedFacts);
