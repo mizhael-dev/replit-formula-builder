@@ -6,29 +6,40 @@ import { and, eq, not, desc, sql, isNull } from 'drizzle-orm';
 
 export const factsRouter = Router();
 
-// Get all facts (only returning one fact per internal_name - the latest one)
+// Get all facts (core facts + latest non-core facts)
 factsRouter.get('/', async (_req: Request, res: Response) => {
   try {
     // First, get all facts
     const allFacts = await db.select().from(facts);
     
-    // Group facts by internal_name
-    const factsByName: Record<string, typeof allFacts[0][]> = {};
-    for (const fact of allFacts) {
-      if (!factsByName[fact.internal_name]) {
-        factsByName[fact.internal_name] = [];
+    // Separate core from non-core facts
+    const coreFacts = allFacts.filter(fact => fact.is_core);
+    const nonCoreFacts = allFacts.filter(fact => !fact.is_core);
+    
+    // Group non-core facts by internal_name
+    const nonCoreFactsByName: Record<string, typeof allFacts[0][]> = {};
+    for (const fact of nonCoreFacts) {
+      if (!nonCoreFactsByName[fact.internal_name]) {
+        nonCoreFactsByName[fact.internal_name] = [];
       }
-      factsByName[fact.internal_name].push(fact);
+      nonCoreFactsByName[fact.internal_name].push(fact);
     }
     
-    // For each group, get only the latest fact (by updated_at timestamp)
-    const latestFacts = Object.values(factsByName).map(facts => {
+    // For each non-core group, get only the latest fact (by updated_at timestamp)
+    const latestNonCoreFacts = Object.values(nonCoreFactsByName).map(facts => {
       return facts.sort((a, b) => {
         return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
       })[0];
     });
     
-    res.json(latestFacts);
+    // Combine core facts with latest non-core facts
+    const combinedFacts = [...coreFacts, ...latestNonCoreFacts];
+    
+    // Log for debugging
+    console.log(`Returning ${combinedFacts.length} facts (${coreFacts.length} core, ${latestNonCoreFacts.length} non-core)`, 
+      combinedFacts.map(f => `${f.fact_id} (${f.internal_name}) - ${f.is_core ? 'core' : 'user'}`));
+    
+    res.json(combinedFacts);
   } catch (error) {
     console.error('Error fetching facts:', error);
     res.status(500).json({ error: 'Failed to fetch facts' });
