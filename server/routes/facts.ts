@@ -376,7 +376,7 @@ factsRouter.post('/set-active/:factId', async (req: Request, res: Response) => {
     const { factId } = req.params;
     
     // Check if fact exists
-    const [fact] = await db.select().from(facts).where(eq(facts.id, factId));
+    const [fact] = await db.select().from(facts).where(eq(facts.fact_id, factId));
     
     if (!fact) {
       return res.status(404).json({ error: 'Fact not found' });
@@ -388,7 +388,7 @@ factsRouter.post('/set-active/:factId', async (req: Request, res: Response) => {
       .where(
         and(
           eq(facts.internal_name, fact.internal_name),
-          not(eq(facts.id, factId))
+          not(eq(facts.fact_id, factId))
         )
       );
     

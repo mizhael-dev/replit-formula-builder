@@ -70,6 +70,21 @@ export const initializeDatabase = async () => {
       `));
       console.log('Created facts table');
 
+      // Create formulas table
+      await db.execute(sql.raw(`
+        CREATE TABLE IF NOT EXISTS formulas (
+          id SERIAL PRIMARY KEY,
+          fact_id VARCHAR(100) REFERENCES facts(fact_id),
+          name TEXT NOT NULL UNIQUE,
+          type TEXT NOT NULL,
+          definition JSONB NOT NULL,
+          aggregation TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      `));
+      console.log('Created formulas table');
+
       // Create active_mappings table
       await db.execute(sql.raw(`
         CREATE TABLE IF NOT EXISTS active_mappings (
