@@ -83,14 +83,19 @@ export async function getFormulaFactById(id: number): Promise<Fact | undefined> 
  * Get a specific fact that represents a formula by name
  */
 export async function getFormulaFactByName(name: string): Promise<Fact | undefined> {
-  const [fact] = await db.select()
-    .from(facts)
-    .where(
-      and(
-        eq(facts.internal_name, name),
-        eq(facts.is_core, false),
-        isNotNull(facts.formula_definition)
-      )
-    );
-  return fact;
+  try {
+    const [fact] = await db.select()
+      .from(facts)
+      .where(
+        and(
+          eq(facts.internal_name, name),
+          eq(facts.is_core, false),
+          isNotNull(facts.formula_definition)
+        )
+      );
+    return fact;
+  } catch (error) {
+    console.error(`Error in getFormulaFactByName(${name}):`, error);
+    return undefined;
+  }
 }
