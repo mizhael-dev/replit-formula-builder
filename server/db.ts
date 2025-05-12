@@ -2,9 +2,10 @@ import { Pool } from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { sql } from 'drizzle-orm';
 import * as schema from "@shared/schema";
+import { migrateDatabase } from './migrations';
 
 // PostgreSQL connection pool
-const pool = new Pool({
+export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: {
     rejectUnauthorized: false
@@ -53,7 +54,7 @@ export const initializeDatabase = async () => {
       console.error('Error creating sales_data table:', createError);
     }
 
-    // Create facts table
+    // Create facts table with unified schema
     try {
       await db.execute(sql.raw(`
         CREATE TABLE IF NOT EXISTS facts (
@@ -64,11 +65,17 @@ export const initializeDatabase = async () => {
           calculation TEXT NOT NULL,
           is_core BOOLEAN NOT NULL,
           is_active BOOLEAN NOT NULL DEFAULT FALSE,
+          formula_definition JSONB,
+          formula_type TEXT,
+          aggregation TEXT,
           created_at TIMESTAMP NOT NULL DEFAULT NOW(),
           updated_at TIMESTAMP NOT NULL DEFAULT NOW()
         )
       `));
       console.log('Created facts table');
+      
+      // Run migrations on existing database for backward compatibility
+      await migrateDatabase();
 
       // Create formulas table
       await db.execute(sql.raw(`
