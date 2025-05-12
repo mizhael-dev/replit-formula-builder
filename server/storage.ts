@@ -338,7 +338,7 @@ export class DatabaseStorage implements IStorage {
     }
   }
   
-  async createFormula(insertFormula: InsertFormula): Promise<Formula> {
+  async createFormula(insertFormula: ExtendedInsertFormula): Promise<Formula> {
     try {
       // This method should not create a separate formula entry anymore
       // We'll only modify the existing fact or create a new fact with formula data
@@ -437,7 +437,7 @@ export class DatabaseStorage implements IStorage {
     }
   }
   
-  async updateFormula(id: number, formula: Partial<InsertFormula>): Promise<Formula | undefined> {
+  async updateFormula(id: number, formula: Partial<ExtendedInsertFormula>): Promise<Formula | undefined> {
     try {
       console.log(`PUT /api/formulas/${id} request body:`, JSON.stringify(formula));
       
@@ -739,7 +739,8 @@ export class DatabaseStorage implements IStorage {
             .values({
               internal_name: fact.internal_name,
               fact_id: factId,
-              updated_at: new Date()
+              mapped_by: 'system', // Default system user
+              mapped_at: new Date()
             });
         }
       });
