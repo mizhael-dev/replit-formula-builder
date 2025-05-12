@@ -259,34 +259,39 @@ export class DatabaseStorage implements IStorage {
   // Formula methods using facts table with formula fields
   async getAllFormulas(): Promise<Formula[]> {
     try {
-      // Look for all facts that can be treated as formulas, regardless of core status
-      // This includes any fact with a formula_definition
+      // Get only non-core facts with formula definitions (user-created formulas)
       const formulaFacts = await db.select().from(facts).where(
-        not(isNull(facts.formula_definition))
+        and(
+          eq(facts.is_core, false),
+          not(isNull(facts.formula_definition))
+        )
       );
       
-      // Also find all facts with a name matching 'revenue' to ensure they're included
-      // This is a temporary fix to make sure revenue facts show up
-      const revenueFacts = await db.select().from(facts).where(
-        eq(facts.internal_name, 'revenue')
+      // Get facts that have fact_id starting with an index followed by "_edited_"
+      // This pattern identifies user-edited formulas
+      const editedFacts = await db.select().from(facts).where(
+        sql`${facts.fact_id} LIKE '%\_edited\_%'`
       );
       
-      // Combine the results, avoiding duplicates
+      // Combine results, avoiding duplicates
       const allFormulaCandidates = [...formulaFacts];
       
-      // Add any revenue facts that weren't already included
-      for (const revenueFact of revenueFacts) {
-        if (!allFormulaCandidates.some(f => f.fact_id === revenueFact.fact_id)) {
-          allFormulaCandidates.push(revenueFact);
+      // Add edited facts that weren't already included
+      for (const editedFact of editedFacts) {
+        if (!allFormulaCandidates.some(f => f.fact_id === editedFact.fact_id)) {
+          allFormulaCandidates.push(editedFact);
         }
       }
       
+      // IMPORTANT: Filter out any core facts that might have been included
+      const userFormulas = allFormulaCandidates.filter(fact => !fact.is_core);
+      
       // Log the found formula facts for debugging
-      console.log(`Found ${allFormulaCandidates.length} formula candidates:`, 
-        allFormulaCandidates.map(f => `${f.fact_id} (${f.internal_name}): ${f.is_core ? 'core' : 'user'}`));
+      console.log(`Found ${userFormulas.length} user formulas:`, 
+        userFormulas.map(f => `${f.fact_id} (${f.internal_name})`));
       
       // Convert to Formula interface for UI compatibility
-      return allFormulaCandidates.map(fact => this.factToFormula(fact));
+      return userFormulas.map(fact => this.factToFormula(fact));
     } catch (error) {
       console.error('Error in getAllFormulas:', error);
       return [];
