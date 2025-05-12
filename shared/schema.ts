@@ -62,7 +62,7 @@ export type Fact = typeof facts.$inferSelect;
 
 // Formula schema
 export const formulas = pgTable("formulas", {
-  id: serial("id").primaryKey(),
+  formula_id: serial("formula_id").primaryKey(),
   fact_id: varchar("fact_id", { length: 100 }).references(() => facts.fact_id), // Added fact_id reference
   name: text("name").notNull().unique(),
   type: text("type").notNull(), // 'numerical' or 'categorical'
@@ -73,7 +73,7 @@ export const formulas = pgTable("formulas", {
 });
 
 export const insertFormulaSchema = createInsertSchema(formulas).omit({
-  id: true,
+  formula_id: true,
 });
 
 export type InsertFormula = z.infer<typeof insertFormulaSchema>;
