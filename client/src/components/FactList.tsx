@@ -29,7 +29,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
-import { PencilIcon, HistoryIcon, TrashIcon, CheckIcon, StarIcon } from 'lucide-react';
+import { PencilIcon, HistoryIcon, TrashIcon, CheckIcon, StarIcon, PowerIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useLocation } from 'wouter';
 
@@ -60,10 +60,12 @@ export default function FactList({ onViewVersions }: FactListProps) {
     updateFact, 
     deleteFact,
     setActiveFact,
+    toggleFactActive,
     isCreating,
     isUpdating,
     isDeleting,
-    isSettingActive
+    isSettingActive,
+    isTogglingActive
   } = useFacts();
   
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
@@ -127,6 +129,24 @@ export default function FactList({ onViewVersions }: FactListProps) {
       toast({
         title: 'Error',
         description: `Failed to set fact as active: ${(error as Error).message}`,
+        variant: 'destructive'
+      });
+    }
+  };
+  
+  // Handle toggle active click
+  const handleToggleActiveClick = async (fact: Fact) => {
+    try {
+      const updatedFact = await toggleFactActive(fact.id);
+      const newStatus = updatedFact.is_active ? 'active' : 'inactive';
+      toast({
+        title: 'Success',
+        description: `Fact "${fact.user_friendly_name}" is now ${newStatus}.`,
+      });
+    } catch (error) {
+      toast({
+        title: 'Error',
+        description: `Failed to toggle fact status: ${(error as Error).message}`,
         variant: 'destructive'
       });
     }
@@ -301,6 +321,7 @@ export default function FactList({ onViewVersions }: FactListProps) {
                         >
                           <HistoryIcon className="h-4 w-4" />
                         </Button>
+                        {/* Show Set Active button for inactive facts */}
                         {!fact.is_active && (
                           <Button 
                             variant="outline" 
@@ -313,6 +334,20 @@ export default function FactList({ onViewVersions }: FactListProps) {
                             <CheckIcon className="h-4 w-4" />
                           </Button>
                         )}
+                        
+                        {/* Show Toggle Active button for all facts */}
+                        <Button 
+                          variant="outline" 
+                          size="icon"
+                          className={fact.is_active ? "text-amber-600" : "text-gray-400"}
+                          title={fact.is_active ? "Deactivate" : "Activate"}
+                          onClick={() => handleToggleActiveClick(fact)}
+                          disabled={isTogglingActive}
+                        >
+                          <PowerIcon className="h-4 w-4" />
+                        </Button>
+                        
+                        {/* Show Delete button for non-core and non-active facts */}
                         {!fact.is_core && !fact.is_active && (
                           <Button 
                             variant="outline"
