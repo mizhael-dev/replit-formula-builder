@@ -228,10 +228,9 @@ export class DatabaseStorage implements IStorage {
         updateData.user_friendly_name = formula.name;
       }
       
-      // If internal_name is explicitly provided and not empty, use it
-      if ((formula as any).internal_name && (formula as any).internal_name.trim() !== '') {
-        updateData.internal_name = (formula as any).internal_name;
-      }
+      // We should not allow changing internal_name for existing facts as it breaks referential integrity
+      // The internal_name is an identity attribute and should remain fixed after creation
+      // This prevents formulas from getting "tangled" with wrong names
       
       if (formula.definition) {
         updateData.formula_definition = formula.definition;

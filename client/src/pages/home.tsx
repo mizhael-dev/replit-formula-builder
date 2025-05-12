@@ -429,13 +429,8 @@ export default function Home() {
         });
       } else {
         // Update existing formula
-        // For updates, make sure we preserve the internal_name from the original formula
-        // if factFormState doesn't provide one
-        const updatePayload = {
-          ...formulaToSave,
-          // Use internal_name from current formula if factFormState doesn't have one
-          internal_name: factFormState?.internal_name || currentFormula.internal_name
-        };
+        // Remove the internal_name property to avoid changing it during updates
+        const { internal_name, ...updatePayload } = formulaToSave;
         console.log("Updating formula with payload:", JSON.stringify(updatePayload, null, 2));
         savedFormula = await updateFormula(currentFormula.id, updatePayload as any);
         toast({

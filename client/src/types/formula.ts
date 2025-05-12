@@ -29,7 +29,9 @@ export interface FormulaDefinition {
 
 export interface Formula {
   id: number;
+  fact_id: string;
   name: string;
+  internal_name?: string; // For referencing the fact
   type: string;
   definition: FormulaDefinition | any;
   aggregation: string;
