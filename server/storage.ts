@@ -657,19 +657,156 @@ export class DatabaseStorage implements IStorage {
           definition.type = 'numerical';
         }
         
-        if (definition.type === 'numerical' && !definition.elements) {
-          definition.elements = [];
+        // If numerical formula has no elements, try to extract from calculation
+        if (definition.type === 'numerical') {
+          if (!definition.elements || definition.elements.length === 0) {
+            // If we have a calculation but no elements, generate a default element
+            if (fact.calculation) {
+              // Try to parse the calculation to extract elements
+              let defaultElement = null;
+              
+              // Check common patterns in the calculation
+              if (fact.calculation.includes('SUM(units - ')) {
+                // Handle units - constant pattern
+                const match = fact.calculation.match(/SUM\(units - (\d+)\)/);
+                if (match && match[1]) {
+                  defaultElement = {
+                    left: 'units',
+                    operator: '-' as const,
+                    rightType: 'constant' as const,
+                    rightValue: parseInt(match[1])
+                  };
+                }
+              } else if (fact.calculation.includes('SUM(revenue / NULLIF(SUM(units)')) {
+                // Handle revenue / units pattern
+                defaultElement = {
+                  left: 'revenue',
+                  operator: '/' as const,
+                  rightType: 'fact' as const, 
+                  right: 'units'
+                };
+              } else if (fact.calculation.includes('SELECT SUM(')) {
+                // Handle SQL SELECT queries
+                const match = fact.calculation.match(/SELECT SUM\(([a-zA-Z_]+) - (\d+)\)/);
+                if (match && match[1] && match[2]) {
+                  defaultElement = {
+                    left: match[1],
+                    operator: '-' as const,
+                    rightType: 'constant' as const,
+                    rightValue: parseInt(match[2])
+                  };
+                } else {
+                  // Try to extract just the fact name
+                  const simpleMatch = fact.calculation.match(/SELECT SUM\(([a-zA-Z_]+)\)/);
+                  if (simpleMatch && simpleMatch[1]) {
+                    defaultElement = {
+                      left: simpleMatch[1],
+                      operator: '*' as const,
+                      rightType: 'constant' as const,
+                      rightValue: 1
+                    };
+                  }
+                }
+              } else if (fact.calculation.includes('SUM(')) {
+                // Extract the fact name from SUM(...) expression
+                const match = fact.calculation.match(/SUM\(([a-zA-Z_]+)\)/);
+                if (match && match[1]) {
+                  defaultElement = {
+                    left: match[1],
+                    operator: '*' as const,
+                    rightType: 'constant' as const,
+                    rightValue: 1
+                  };
+                }
+              }
+              
+              // If we managed to extract an element, use it
+              if (defaultElement) {
+                definition.elements = [defaultElement];
+                console.log(`Extracted element from calculation for ${fact.fact_id}:`, defaultElement);
+              } else {
+                definition.elements = [];
+                console.log(`Could not extract elements from calculation for ${fact.fact_id}: ${fact.calculation}`);
+              }
+            } else {
+              definition.elements = [];
+            }
+          }
         }
         
         console.log(`Parsed formula definition for ${fact.fact_id}:`, JSON.stringify(definition));
       } else {
-        // Default definition if none exists
-        definition = {
-          type: 'numerical',
-          elements: [],
-          aggregation: 'sum'
-        };
-        console.log(`Created default formula definition for ${fact.fact_id}`);
+        // If there's no definition but there is a calculation, try to create one
+        if (fact.calculation) {
+          definition = {
+            type: 'numerical',
+            elements: [],
+            aggregation: 'sum'
+          };
+          
+          // Try to parse the calculation to extract elements
+          let defaultElement = null;
+          
+          // Check common patterns in the calculation
+          if (fact.calculation.includes('SUM(units - ')) {
+            // Handle units - constant pattern
+            const match = fact.calculation.match(/SUM\(units - (\d+)\)/);
+            if (match && match[1]) {
+              defaultElement = {
+                left: 'units',
+                operator: '-' as const,
+                rightType: 'constant' as const,
+                rightValue: parseInt(match[1])
+              };
+            }
+          } else if (fact.calculation.includes('SUM(revenue / NULLIF(SUM(units)')) {
+            // Handle revenue / units pattern
+            defaultElement = {
+              left: 'revenue',
+              operator: '/' as const,
+              rightType: 'fact' as const, 
+              right: 'units'
+            };
+          } else if (fact.calculation.includes('SELECT SUM(')) {
+            // Handle SQL SELECT queries
+            const match = fact.calculation.match(/SELECT SUM\(([a-zA-Z_]+) - (\d+)\)/);
+            if (match && match[1] && match[2]) {
+              defaultElement = {
+                left: match[1],
+                operator: '-' as const,
+                rightType: 'constant' as const,
+                rightValue: parseInt(match[2])
+              };
+            } else {
+              // Try to extract just the fact name
+              const simpleMatch = fact.calculation.match(/SELECT SUM\(([a-zA-Z_]+)\)/);
+              if (simpleMatch && simpleMatch[1]) {
+                defaultElement = {
+                  left: simpleMatch[1],
+                  operator: '*' as const,
+                  rightType: 'constant' as const,
+                  rightValue: 1
+                };
+              }
+            }
+          }
+          
+          // If we managed to extract an element, use it
+          if (defaultElement) {
+            definition.elements = [defaultElement];
+            console.log(`Created elements from calculation for ${fact.fact_id}:`, defaultElement);
+          }
+          
+          console.log(`Created definition from calculation for ${fact.fact_id}`);
+        } else {
+          // Default definition if nothing exists
+          definition = {
+            type: 'numerical',
+            elements: [],
+            aggregation: 'sum'
+          };
+          console.log(`Created default formula definition for ${fact.fact_id}`);
+        }
       }
     } catch (error) {
       console.error(`Error parsing formula definition for ${fact.fact_id}:`, error);
