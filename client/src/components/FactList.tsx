@@ -275,8 +275,8 @@ export default function FactList({ onViewVersions }: FactListProps) {
                 </TableRow>
               ) : (
                 filteredFacts.map(fact => (
-                  <TableRow key={fact.id}>
-                    <TableCell className="font-mono text-xs">{fact.id}</TableCell>
+                  <TableRow key={fact.fact_id}>
+                    <TableCell className="font-mono text-xs">{fact.fact_id}</TableCell>
                     <TableCell>{fact.internal_name}</TableCell>
                     <TableCell>{fact.user_friendly_name}</TableCell>
                     <TableCell className="font-mono text-xs max-w-[200px] truncate">

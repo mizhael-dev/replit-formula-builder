@@ -6,11 +6,29 @@ import { and, eq, not, desc, sql, isNull } from 'drizzle-orm';
 
 export const factsRouter = Router();
 
-// Get all facts
+// Get all facts (only returning one fact per internal_name - the latest one)
 factsRouter.get('/', async (_req: Request, res: Response) => {
   try {
+    // First, get all facts
     const allFacts = await db.select().from(facts);
-    res.json(allFacts);
+    
+    // Group facts by internal_name
+    const factsByName: Record<string, typeof allFacts[0][]> = {};
+    for (const fact of allFacts) {
+      if (!factsByName[fact.internal_name]) {
+        factsByName[fact.internal_name] = [];
+      }
+      factsByName[fact.internal_name].push(fact);
+    }
+    
+    // For each group, get only the latest fact (by updated_at timestamp)
+    const latestFacts = Object.values(factsByName).map(facts => {
+      return facts.sort((a, b) => {
+        return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+      })[0];
+    });
+    
+    res.json(latestFacts);
   } catch (error) {
     console.error('Error fetching facts:', error);
     res.status(500).json({ error: 'Failed to fetch facts' });
