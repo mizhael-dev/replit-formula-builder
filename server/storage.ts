@@ -51,16 +51,17 @@ export class DatabaseStorage implements IStorage {
   // Formula methods using facts table with formula fields
   async getAllFormulas(): Promise<Formula[]> {
     try {
-      // Get non-core facts with formula definitions
-      // Explicitly exclude facts with fact_id starting with "formula_"
-      // as these are the duplicate entries we're trying to avoid
+      // Get all non-core facts with formula definitions
       const formulaFacts = await db.select().from(facts).where(
         and(
           eq(facts.is_core, false),
-          not(isNull(facts.formula_definition)),
-          not(sql`${facts.fact_id} LIKE 'formula_%'`)
+          not(isNull(facts.formula_definition))
         )
       );
+      
+      // Log the found formula facts for debugging
+      console.log(`Found ${formulaFacts.length} formula facts:`, 
+        formulaFacts.map(f => `${f.fact_id} (${f.internal_name})`));
       
       // Convert to Formula interface for UI compatibility
       return formulaFacts.map(fact => this.factToFormula(fact));

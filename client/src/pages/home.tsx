@@ -373,9 +373,31 @@ export default function Home() {
                 } else {
                   calculation += `SUM(${expressionParts.join(' ')}) AS result FROM sales_data`;
                 }
-              } else {
+              } else if (expressionParts.length > 0) {
                 // Standard case - wrap the entire expression in aggregation
-                calculation += `${expressionParts.join(' ')} AS result FROM sales_data`;
+                // Check if any of the operands are core facts that need SUMs
+                let needsAggregation = false;
+                const coreColumns = ['units', 'revenue', 'cost_total'];
+                
+                for (const element of editingDefinition.elements || []) {
+                  if (coreColumns.includes(element.left) || 
+                     (element.rightType === 'fact' && element.right && coreColumns.includes(element.right))) {
+                    needsAggregation = true;
+                    break;
+                  }
+                }
+                
+                if (needsAggregation) {
+                  // If core columns are involved, we need to apply SUM
+                  calculation += `SUM(${expressionParts.join(' ')}) AS result FROM sales_data`;
+                  console.log(`Generated aggregated calculation: ${calculation}`);
+                } else {
+                  calculation += `${expressionParts.join(' ')} AS result FROM sales_data`;
+                }
+              } else {
+                // Empty expression parts - use a default
+                calculation += `0 AS result FROM sales_data`;
+                console.error("Empty calculation detected, using fallback");
               }
             }
           } else if (editingDefinition.type === "categorical") {
