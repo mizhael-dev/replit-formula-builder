@@ -216,6 +216,11 @@ async function generateSqlFromDefinition(
 }
 
 // Storage interface
+// Extend InsertFormula to include fact_id
+interface ExtendedInsertFormula extends InsertFormula {
+  fact_id?: string;
+}
+
 export interface IStorage {
   // User methods
   getUser(id: number): Promise<User | undefined>;
@@ -226,8 +231,8 @@ export interface IStorage {
   getAllFormulas(): Promise<Formula[]>;
   getFormula(id: number): Promise<Formula | undefined>;
   getFormulaByName(name: string): Promise<Formula | undefined>;
-  createFormula(formula: InsertFormula): Promise<Formula>;
-  updateFormula(id: number, formula: Partial<InsertFormula>): Promise<Formula | undefined>;
+  createFormula(formula: ExtendedInsertFormula): Promise<Formula>;
+  updateFormula(id: number, formula: Partial<ExtendedInsertFormula>): Promise<Formula | undefined>;
   deleteFormula(id: number): Promise<boolean>;
   
   // Sales data methods
@@ -236,6 +241,7 @@ export interface IStorage {
   
   // Fact methods
   getAllActiveFacts(): Promise<any[]>;
+  setActiveFact(factId: string): Promise<boolean>;
 }
 
 // Database storage implementation
@@ -433,7 +439,9 @@ export class DatabaseStorage implements IStorage {
   
   async updateFormula(id: number, formula: Partial<InsertFormula>): Promise<Formula | undefined> {
     try {
-      // Find the fact that corresponds to this formula
+      console.log(`PUT /api/formulas/${id} request body:`, JSON.stringify(formula));
+      
+      // Find the non-core fact that corresponds to this formula
       const [fact] = await db.select().from(facts).where(
         and(
           eq(facts.id_index, id),
@@ -443,20 +451,19 @@ export class DatabaseStorage implements IStorage {
       );
       
       if (!fact) {
-        console.log(`No fact found for formula ID ${id}, looking for exact fact match`);
+        console.log(`No non-core fact found for formula ID ${id}`);
         
-        // Try to find by fact_id if it's provided
+        // If no matching non-core fact is found AND a fact_id is provided in the formula,
+        // check if it's a non-core fact before attempting to update it
         if (formula.fact_id) {
           const [factByFactId] = await db.select().from(facts).where(
             eq(facts.fact_id, formula.fact_id)
           );
           
-          if (factByFactId) {
-            console.log(`Found fact by fact_id ${formula.fact_id}`);
-            // Use this fact instead
-            const factToUpdate = factByFactId;
+          if (factByFactId && !factByFactId.is_core) {
+            console.log(`Found non-core fact by fact_id ${formula.fact_id}`);
             
-            // Prepare update data for direct fact_id match
+            // Create update data for the non-core fact
             const directUpdateData: Partial<Fact> = {
               updated_at: new Date()
             };
@@ -480,30 +487,76 @@ export class DatabaseStorage implements IStorage {
             // Generate calculation SQL based on formula definition
             if (formula.definition) {
               try {
-                // Generate SQL for the updated formula definition
                 directUpdateData.calculation = await generateSqlFromDefinition(
                   formula.definition as FormulaDefinition,
-                  factToUpdate.internal_name
+                  factByFactId.internal_name
                 );
-                console.log(`Generated SQL for ${factToUpdate.fact_id}:`, directUpdateData.calculation);
+                console.log(`Generated SQL for ${factByFactId.fact_id}:`, directUpdateData.calculation);
               } catch (sqlError) {
                 console.error('Error generating SQL for formula update:', sqlError);
-                // Use default calculation if generation fails
                 directUpdateData.calculation = 'SELECT 0 AS result FROM sales_data';
               }
             }
             
-            // Update the fact
+            // Update the non-core fact
             const [directUpdatedFact] = await db
               .update(facts)
               .set(directUpdateData)
-              .where(eq(facts.fact_id, factToUpdate.fact_id))
+              .where(eq(facts.fact_id, factByFactId.fact_id))
               .returning();
             
             return this.factToFormula(directUpdatedFact);
+          } else if (factByFactId && factByFactId.is_core) {
+            console.log(`WARNING: Attempted to update core fact ${factByFactId.fact_id}. Creating edited version instead.`);
+            
+            // Instead of updating the core fact, create a new edited version
+            const nextIndex = await this.getNextFactIdIndex();
+            const newFactId = `${nextIndex}_edited_${factByFactId.internal_name}`;
+            
+            // Create new fact data based on the core fact and the update
+            const newFactData: Partial<Fact> = {
+              fact_id: newFactId,
+              id_index: nextIndex,
+              internal_name: factByFactId.internal_name,
+              user_friendly_name: formula.name || factByFactId.user_friendly_name,
+              is_core: false,
+              created_at: new Date(),
+              updated_at: new Date(),
+              formula_definition: formula.definition || factByFactId.formula_definition,
+              formula_type: formula.type || factByFactId.formula_type,
+              aggregation: formula.aggregation || factByFactId.aggregation
+            };
+            
+            // Generate calculation SQL for the new fact
+            if (formula.definition) {
+              try {
+                newFactData.calculation = await generateSqlFromDefinition(
+                  formula.definition as FormulaDefinition,
+                  factByFactId.internal_name
+                );
+                console.log(`Generated SQL for new fact ${newFactId}:`, newFactData.calculation);
+              } catch (sqlError) {
+                console.error('Error generating SQL for new fact:', sqlError);
+                newFactData.calculation = 'SELECT 0 AS result FROM sales_data';
+              }
+            } else {
+              newFactData.calculation = factByFactId.calculation;
+            }
+            
+            // Insert the new edited fact
+            const [newFact] = await db
+              .insert(facts)
+              .values(newFactData as Fact)
+              .returning();
+            
+            // Set the new fact as active
+            await this.setActiveFact(newFact.fact_id);
+            
+            return this.factToFormula(newFact);
           }
         }
         
+        console.log(`No matching fact found for update. Formula data:`, JSON.stringify(formula));
         return undefined; // No matching fact found
       }
       
@@ -629,6 +682,74 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(facts)
       .where(eq(facts.is_active, true));
+  }
+  
+  // Get the next available fact ID index
+  private async getNextFactIdIndex(): Promise<number> {
+    // Get the highest id_index from facts table
+    const [result] = await db
+      .select({ max: sql<number>`MAX(id_index)` })
+      .from(facts);
+    
+    const maxId = result?.max || 0;
+    return maxId + 1;
+  }
+  
+  // Set a fact as active and all others with the same internal_name as inactive
+  async setActiveFact(factId: string): Promise<boolean> {
+    try {
+      // First get the fact to find its internal_name
+      const [fact] = await db.select().from(facts).where(eq(facts.fact_id, factId));
+      
+      if (!fact) {
+        console.error(`Cannot set fact ${factId} as active - fact not found`);
+        return false;
+      }
+      
+      // Begin transaction
+      await db.transaction(async (tx) => {
+        // First, set all facts with this internal_name to inactive
+        await tx
+          .update(facts)
+          .set({ is_active: false })
+          .where(eq(facts.internal_name, fact.internal_name));
+        
+        // Then set the target fact to active
+        await tx
+          .update(facts)
+          .set({ is_active: true })
+          .where(eq(facts.fact_id, factId));
+        
+        // Update active_mappings table
+        const [existingMapping] = await tx
+          .select()
+          .from(activeMappings)
+          .where(eq(activeMappings.internal_name, fact.internal_name));
+        
+        if (existingMapping) {
+          // Update existing mapping
+          await tx
+            .update(activeMappings)
+            .set({ fact_id: factId })
+            .where(eq(activeMappings.internal_name, fact.internal_name));
+        } else {
+          // Create new mapping
+          await tx
+            .insert(activeMappings)
+            .values({
+              internal_name: fact.internal_name,
+              fact_id: factId,
+              updated_at: new Date()
+            });
+        }
+      });
+      
+      console.log(`Successfully set ${factId} (${fact.internal_name}) as active`);
+      return true;
+    } catch (error) {
+      console.error('Error setting active fact:', error);
+      return false;
+    }
   }
 }
 
