@@ -224,8 +224,13 @@ export class DatabaseStorage implements IStorage {
       };
       
       if (formula.name) {
-        updateData.internal_name = formula.name;
+        // Only update user_friendly_name, preserve internal_name
         updateData.user_friendly_name = formula.name;
+      }
+      
+      // If internal_name is explicitly provided and not empty, use it
+      if ((formula as any).internal_name && (formula as any).internal_name.trim() !== '') {
+        updateData.internal_name = (formula as any).internal_name;
       }
       
       if (formula.definition) {
