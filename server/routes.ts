@@ -278,8 +278,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         
         // Get active revenue fact calculation
         const revenueFactResult = await db.execute(sql`
-          SELECT f.id, f.calculation FROM facts f 
-          JOIN active_mappings am ON f.id = am.fact_id 
+          SELECT f.fact_id, f.calculation FROM facts f 
+          JOIN active_mappings am ON f.fact_id = am.fact_id 
           WHERE f.internal_name = 'revenue'
         `);
         
@@ -356,9 +356,9 @@ async function generateSqlFromDefinition(definition: FormulaDefinition): Promise
     
     // Get all active facts with their calculations to resolve references
     const activeFactsResult = await db.execute(sql`
-      SELECT f.id, f.internal_name, f.calculation 
+      SELECT f.fact_id, f.internal_name, f.calculation 
       FROM facts f
-      WHERE f.is_active = true OR f.id IN (SELECT fact_id FROM active_mappings)
+      WHERE f.is_active = true OR f.fact_id IN (SELECT fact_id FROM active_mappings)
     `);
     
     // Create a mapping of internal name to active fact details
@@ -366,7 +366,7 @@ async function generateSqlFromDefinition(definition: FormulaDefinition): Promise
     const factIdMap = new Map<string, { internalName: string, calculation: string }>();
     
     for (const fact of activeFactsResult.rows) {
-      const id = fact.id as string;
+      const id = fact.fact_id as string;
       const internalName = fact.internal_name as string;
       const calculation = fact.calculation as string;
       
@@ -381,7 +381,7 @@ async function generateSqlFromDefinition(definition: FormulaDefinition): Promise
     const activeMappingsResult = await db.execute(sql`
       SELECT f.internal_name, am.fact_id 
       FROM active_mappings am
-      JOIN facts f ON am.fact_id = f.id
+      JOIN facts f ON am.fact_id = f.fact_id
     `);
     
     // Create a mapping from internal name to active fact ID
@@ -768,7 +768,7 @@ async function executeRawSql(sqlQuery: string): Promise<any[]> {
     const activeMappingsResult = await db.execute(sql`
       SELECT f.internal_name, am.fact_id 
       FROM active_mappings am
-      JOIN facts f ON am.fact_id = f.id
+      JOIN facts f ON am.fact_id = f.fact_id
     `);
     
     // Create a mapping from internal_name to fact_id for active facts
