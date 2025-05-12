@@ -59,7 +59,7 @@ export class DatabaseStorage implements IStorage {
   }
   
   async getFormula(id: number): Promise<Formula | undefined> {
-    const [formula] = await db.select().from(formulas).where(eq(formulas.formula_id, id));
+    const [formula] = await db.select().from(formulas).where(eq(formulas.id, id));
     return formula;
   }
   
@@ -77,13 +77,13 @@ export class DatabaseStorage implements IStorage {
     const [updatedFormula] = await db
       .update(formulas)
       .set(formula)
-      .where(eq(formulas.formula_id, id))
+      .where(eq(formulas.id, id))
       .returning();
     return updatedFormula;
   }
   
   async deleteFormula(id: number): Promise<boolean> {
-    const result = await db.delete(formulas).where(eq(formulas.formula_id, id)).returning();
+    const result = await db.delete(formulas).where(eq(formulas.id, id)).returning();
     return result.length > 0;
   }
   
