@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { storage } from '../storage';
 import { db } from '../db';
-import { facts, factVersions, activeMappings } from '@shared/schema';
+import { facts, factVersions, activeMappings, formulas } from '@shared/schema';
 import { and, eq, not, desc, sql } from 'drizzle-orm';
 
 export const factsRouter = Router();
@@ -183,6 +183,9 @@ factsRouter.delete('/:id', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Cannot delete an active fact. Please set another fact as active first.' });
     }
     
+    // Get the internal name of the fact for formula cleanup
+    const internalName = existingFact.internal_name;
+    
     // Delete related active mappings
     await db.delete(activeMappings)
       .where(eq(activeMappings.fact_id, id));
@@ -190,6 +193,72 @@ factsRouter.delete('/:id', async (req: Request, res: Response) => {
     // Delete related versions
     await db.delete(factVersions)
       .where(eq(factVersions.fact_id, id));
+    
+    // Update all formulas that reference this fact
+    // First, get all formulas
+    const allFormulas = await db.select().from(formulas);
+    
+    // Process each formula to remove references to the deleted fact
+    for (const formula of allFormulas) {
+      let definition = formula.definition;
+      let updated = false;
+      
+      // Check if we need to handle this as a JSON object
+      if (typeof definition === 'string') {
+        definition = JSON.parse(definition);
+      }
+      
+      // For numerical formulas
+      if (definition.type === 'numerical' && Array.isArray(definition.elements)) {
+        // Check each element in the formula for references to the deleted fact
+        for (let i = 0; i < definition.elements.length; i++) {
+          const element = definition.elements[i];
+          
+          // Check left side
+          if (element.left === internalName || element.leftFactId === id) {
+            // Remove this element or replace with a default value
+            definition.elements.splice(i, 1);
+            i--; // Adjust index after removal
+            updated = true;
+            continue;
+          }
+          
+          // Check right side for fact references
+          if (element.rightType === 'fact' && 
+             (element.right === internalName || element.rightFactId === id)) {
+            // Change to a constant to avoid breaking the formula
+            element.rightType = 'constant';
+            element.rightValue = 0;
+            element.right = undefined;
+            element.rightFactId = undefined;
+            updated = true;
+          }
+        }
+      }
+      
+      // For categorical formulas
+      if (definition.type === 'categorical' && definition.categorical) {
+        if (definition.categorical.fact === internalName || 
+            definition.categorical.factId === id) {
+          // Replace with a simple condition that's always true
+          definition.categorical.fact = 'units'; // Use a core fact that should always exist
+          definition.categorical.factId = '1_core_units';
+          definition.categorical.operator = '>';
+          definition.categorical.value = 0;
+          updated = true;
+        }
+      }
+      
+      // Update the formula if changes were made
+      if (updated) {
+        await db.update(formulas)
+          .set({ 
+            definition,
+            updated_at: new Date().getTime().toString()
+          })
+          .where(eq(formulas.id, formula.id));
+      }
+    }
     
     // Delete the fact
     await db.delete(facts)
