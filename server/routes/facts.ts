@@ -395,7 +395,7 @@ factsRouter.post('/set-active/:factId', async (req: Request, res: Response) => {
     // Then, set this fact as active
     const [updatedFact] = await db.update(facts)
       .set({ is_active: true })
-      .where(eq(facts.id, factId))
+      .where(eq(facts.fact_id, factId))
       .returning();
     
     // Update the active mapping for this internal name
@@ -429,7 +429,7 @@ factsRouter.post('/toggle-active/:factId', async (req: Request, res: Response) =
     const { factId } = req.params;
     
     // Check if fact exists
-    const [fact] = await db.select().from(facts).where(eq(facts.id, factId));
+    const [fact] = await db.select().from(facts).where(eq(facts.fact_id, factId));
     
     if (!fact) {
       return res.status(404).json({ error: 'Fact not found' });
@@ -465,7 +465,7 @@ factsRouter.post('/toggle-active/:factId', async (req: Request, res: Response) =
     // Update the fact's active status
     const [updatedFact] = await db.update(facts)
       .set({ is_active: newActiveStatus })
-      .where(eq(facts.id, factId))
+      .where(eq(facts.fact_id, factId))
       .returning();
     
     // If activating, update the active mapping
