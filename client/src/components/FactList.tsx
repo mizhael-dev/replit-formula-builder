@@ -102,7 +102,7 @@ export default function FactList({ onViewVersions }: FactListProps) {
   const handleEditClick = (fact: Fact) => {
     setSelectedFact(fact);
     setFormState({
-      id: fact.id,
+      fact_id: fact.fact_id,
       internal_name: fact.internal_name,
       user_friendly_name: fact.user_friendly_name,
       calculation: fact.calculation,
@@ -120,7 +120,7 @@ export default function FactList({ onViewVersions }: FactListProps) {
   // Handle set active click
   const handleSetActiveClick = async (fact: Fact) => {
     try {
-      await setActiveFact(fact.id);
+      await setActiveFact(fact.fact_id);
       toast({
         title: 'Success',
         description: `Fact "${fact.user_friendly_name}" is now active.`,
@@ -137,7 +137,7 @@ export default function FactList({ onViewVersions }: FactListProps) {
   // Handle toggle active click
   const handleToggleActiveClick = async (fact: Fact) => {
     try {
-      const updatedFact = await toggleFactActive(fact.id);
+      const updatedFact = await toggleFactActive(fact.fact_id);
       const newStatus = updatedFact.is_active ? 'active' : 'inactive';
       toast({
         title: 'Success',
@@ -157,7 +157,7 @@ export default function FactList({ onViewVersions }: FactListProps) {
     e.preventDefault();
     try {
       await createFact({
-        id: formState.id,
+        fact_id: formState.fact_id,
         internal_name: formState.internal_name,
         user_friendly_name: formState.user_friendly_name,
         calculation: formState.calculation,
@@ -184,7 +184,7 @@ export default function FactList({ onViewVersions }: FactListProps) {
     if (!selectedFact) return;
     
     try {
-      await updateFact(selectedFact.id, {
+      await updateFact(selectedFact.fact_id, {
         user_friendly_name: formState.user_friendly_name,
         calculation: formState.calculation,
         updated_by: 'system'
@@ -209,7 +209,7 @@ export default function FactList({ onViewVersions }: FactListProps) {
     if (!selectedFact) return;
     
     try {
-      await deleteFact(selectedFact.id);
+      await deleteFact(selectedFact.fact_id);
       setIsDeleteDialogOpen(false);
       toast({
         title: 'Success',
@@ -317,7 +317,7 @@ export default function FactList({ onViewVersions }: FactListProps) {
                           variant="outline" 
                           size="icon"
                           title="View History"
-                          onClick={() => onViewVersions(fact.id)}
+                          onClick={() => onViewVersions(fact.fact_id)}
                         >
                           <HistoryIcon className="h-4 w-4" />
                         </Button>
