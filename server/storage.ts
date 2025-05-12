@@ -283,7 +283,8 @@ export class DatabaseStorage implements IStorage {
     return {
       id: fact.id_index,
       fact_id: fact.fact_id,
-      name: fact.internal_name,
+      name: fact.user_friendly_name, // Use user_friendly_name for display
+      internal_name: fact.internal_name, // Keep internal_name for reference
       type: fact.formula_type || 'numerical',
       definition: fact.formula_definition as any,
       aggregation: fact.aggregation || 'sum',
