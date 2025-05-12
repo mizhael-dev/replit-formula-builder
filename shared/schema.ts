@@ -39,15 +39,18 @@ export const insertSalesDataSchema = createInsertSchema(salesData).omit({
 export type InsertSalesData = z.infer<typeof insertSalesDataSchema>;
 export type SalesData = typeof salesData.$inferSelect;
 
-// Facts table
+// Facts table (unified with formulas)
 export const facts = pgTable("facts", {
   fact_id: varchar("fact_id", { length: 100 }).primaryKey(), // Renamed from 'id' to 'fact_id'
   id_index: integer("id_index").notNull(), // Numeric part of the ID for easier tracking
   internal_name: varchar("internal_name", { length: 100 }).notNull(),
   user_friendly_name: varchar("user_friendly_name", { length: 255 }).notNull(),
   calculation: text("calculation").notNull(),
-  is_core: boolean("is_core").notNull(),
+  is_core: boolean("is_core").notNull(), // core facts=true, formulas=false
   is_active: boolean("is_active").default(false).notNull(),
+  formula_definition: jsonb("formula_definition"), // NULL for basic facts, populated for formulas
+  formula_type: text("formula_type"), // NULL for basic facts, 'numerical'/'categorical' for formulas  
+  aggregation: text("aggregation"), // NULL for basic facts, 'sum'/'weightedAverage' for formulas
   created_at: timestamp("created_at").defaultNow().notNull(),
   updated_at: timestamp("updated_at").defaultNow().notNull()
 });
