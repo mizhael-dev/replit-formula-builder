@@ -200,7 +200,7 @@ factsRouter.delete('/:id', async (req: Request, res: Response) => {
     
     // Process each formula to remove references to the deleted fact
     for (const formula of allFormulas) {
-      let definition = formula.definition;
+      let definition: any = formula.definition;
       let updated = false;
       
       // Check if we need to handle this as a JSON object

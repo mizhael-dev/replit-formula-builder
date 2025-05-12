@@ -8,10 +8,11 @@ import {
   FormulaDefinition, 
   NumericalFormulaElement,
   CategoricalFormula,
-  facts as factsTable
+  facts as factsTable,
+  factVersions
 } from "@shared/schema";
 import { z } from "zod";
-import { sql } from "drizzle-orm";
+import { sql, eq } from "drizzle-orm";
 import { factsRouter } from "./routes/facts";
 
 // Initialize database with sample data
@@ -181,6 +182,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ 
           message: 'Cannot delete formula while associated fact is active. Please deactivate the fact first.' 
         });
+      }
+      
+      // Find any associated inactive facts with the same name and delete them
+      const inactiveFacts = await db.select().from(factsTable)
+        .where(
+          sql`(is_active = false AND user_friendly_name = ${formulaName} AND is_core = false)`
+        );
+      
+      // Delete each matching inactive fact
+      for (const fact of inactiveFacts) {
+        console.log(`Deleting fact ${fact.id} associated with formula ${id}`);
+        
+        // Delete related fact versions
+        await db.delete(factVersions)
+          .where(eq(factVersions.fact_id, fact.id));
+        
+        // Delete the fact
+        await db.delete(factsTable)
+          .where(eq(factsTable.id, fact.id));
       }
       
       // Delete formula
