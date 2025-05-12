@@ -69,6 +69,7 @@ export type Formula = {
   id: number;
   fact_id: string;
   name: string;
+  internal_name?: string; // Add optional internal_name field for consistency
   type: string;
   definition: unknown;
   aggregation: string;
@@ -78,6 +79,7 @@ export type Formula = {
 
 export type InsertFormula = {
   name: string;
+  internal_name?: string; // Add optional internal_name field
   type: string;
   definition: unknown;
   aggregation: string;

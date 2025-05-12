@@ -218,12 +218,12 @@ export default function Home() {
       await setActiveFact(factId);
       
       // Create the new formula with fact information
-      // IMPORTANT: We're using the internal_name as the formula name to ensure
-      // the same fact is found and updated in server/storage.ts
+      // We'll combine the formula and fact creation to ensure consistency
+      // First, create a basic formula without the internal_name
       const newFormula: Formula = {
         id: 0, // Will be set by the server
-        name: factFormState.user_friendly_name, // Use user_friendly_name for display
-        internal_name: factFormState.internal_name, // Add internal_name to match the fact
+        fact_id: factId, // Use the same fact ID we created
+        name: factFormState.user_friendly_name,
         type: "numerical",
         definition: {
           type: "numerical",
@@ -240,9 +240,18 @@ export default function Home() {
         updated_at: String(Date.now())
       };
       
+      // Create a payload for the backend that includes internal_name
+      const formulaPayload = {
+        ...newFormula,
+        internal_name: factFormState.internal_name // Pass internal_name separately
+      };
+      
       // Set the formula as current
       setCurrentFormula(newFormula);
       setEditingDefinition(newFormula.definition as FormulaDefinition);
+      
+      // We need to pass the formulaPayload to any further operations
+      // that might create a formula, like handleSaveFormula
       setTestResults(null);
     } catch (error) {
       console.error("Error creating fact:", error);
