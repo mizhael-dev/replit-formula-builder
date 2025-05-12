@@ -198,7 +198,7 @@ export default function Home() {
         const initialCalculation = "SELECT units FROM sales_data"; // Default calculation
         
         await createFact({
-          id: factId,
+          fact_id: factId,
           internal_name: factFormState.internal_name,
           user_friendly_name: factFormState.user_friendly_name,
           calculation: initialCalculation,
