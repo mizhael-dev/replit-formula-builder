@@ -39,25 +39,6 @@ export const insertSalesDataSchema = createInsertSchema(salesData).omit({
 export type InsertSalesData = z.infer<typeof insertSalesDataSchema>;
 export type SalesData = typeof salesData.$inferSelect;
 
-// Formula schema
-export const formulas = pgTable("formulas", {
-  id: serial("id").primaryKey(),
-  fact_id: varchar("fact_id", { length: 100 }).references(() => facts.fact_id), // Added fact_id reference
-  name: text("name").notNull().unique(),
-  type: text("type").notNull(), // 'numerical' or 'categorical'
-  definition: jsonb("definition").notNull(),
-  aggregation: text("aggregation").notNull(), // 'sum' or 'weightedAverage'
-  created_at: text("created_at").notNull(),
-  updated_at: text("updated_at").notNull(),
-});
-
-export const insertFormulaSchema = createInsertSchema(formulas).omit({
-  id: true,
-});
-
-export type InsertFormula = z.infer<typeof insertFormulaSchema>;
-export type Formula = typeof formulas.$inferSelect;
-
 // Facts table
 export const facts = pgTable("facts", {
   fact_id: varchar("fact_id", { length: 100 }).primaryKey(), // Renamed from 'id' to 'fact_id'
@@ -78,6 +59,25 @@ export const insertFactSchema = createInsertSchema(facts).omit({
 
 export type InsertFact = z.infer<typeof insertFactSchema>;
 export type Fact = typeof facts.$inferSelect;
+
+// Formula schema
+export const formulas = pgTable("formulas", {
+  id: serial("id").primaryKey(),
+  fact_id: varchar("fact_id", { length: 100 }).references(() => facts.fact_id), // Added fact_id reference
+  name: text("name").notNull().unique(),
+  type: text("type").notNull(), // 'numerical' or 'categorical'
+  definition: jsonb("definition").notNull(),
+  aggregation: text("aggregation").notNull(), // 'sum' or 'weightedAverage'
+  created_at: text("created_at").notNull(),
+  updated_at: text("updated_at").notNull(),
+});
+
+export const insertFormulaSchema = createInsertSchema(formulas).omit({
+  id: true,
+});
+
+export type InsertFormula = z.infer<typeof insertFormulaSchema>;
+export type Formula = typeof formulas.$inferSelect;
 
 // Active mappings table
 export const activeMappings = pgTable("active_mappings", {

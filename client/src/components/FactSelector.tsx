@@ -11,7 +11,7 @@ import { apiRequest } from '@/lib/queryClient';
 import { Skeleton } from '@/components/ui/skeleton';
 
 interface Fact {
-  id: string;
+  fact_id: string;
   internal_name: string;
   user_friendly_name: string;
   is_active: boolean;
@@ -75,7 +75,7 @@ export default function FactSelector({ value, onChange }: FactSelectorProps) {
       </SelectTrigger>
       <SelectContent>
         {facts.map((fact) => (
-          <SelectItem key={fact.id} value={fact.internal_name}>
+          <SelectItem key={fact.fact_id} value={fact.internal_name}>
             <div className="flex items-center gap-2">
               <span>{fact.user_friendly_name}</span>
               <Badge variant="outline" className="text-xs">
