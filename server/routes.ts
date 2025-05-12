@@ -230,12 +230,48 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       let results = [];
+      let sqlQuery = '';
       
-      // Generate SQL using our recursive approach that includes active fact calculations
-      const sqlQuery = await generateSqlFromDefinition(definition);
-      console.log('Generated SQL for formula test:', sqlQuery);
+      // Special case for average price formula (revenue / units)
+      if (definition.type === 'numerical' && 
+          definition.elements?.length === 1 && 
+          definition.elements[0].left === 'revenue' && 
+          definition.elements[0].operator === '/' && 
+          definition.elements[0].rightType === 'fact' &&
+          definition.elements[0].right === 'units') {
+        
+        console.log('Special handling for average price formula (revenue/units)');
+        
+        // Get active revenue fact calculation
+        const revenueFactResult = await db.execute(sql`
+          SELECT f.id, f.calculation FROM facts f 
+          JOIN active_mappings am ON f.id = am.fact_id 
+          WHERE f.internal_name = 'revenue'
+        `);
+        
+        let revenueMultiplier = 1;
+        if (revenueFactResult.rows.length > 0) {
+          const revenueCalc = revenueFactResult.rows[0].calculation as string;
+          console.log(`Found active revenue calculation: ${revenueCalc}`);
+          
+          // Extract multiplier from revenue * X pattern, using a more lenient regex
+          const multiplierMatch = revenueCalc.match(/[Rr]evenue\s*\*\s*(\d+)/);
+          if (multiplierMatch && multiplierMatch[1]) {
+            revenueMultiplier = parseFloat(multiplierMatch[1]);
+            console.log(`Found revenue multiplier: ${revenueMultiplier}`);
+          }
+        }
+        
+        // Use the special handling for average price with the correct multiplier
+        sqlQuery = `SELECT SUM(revenue * ${revenueMultiplier}) / NULLIF(SUM(units), 0) AS result FROM sales_data`;
+        console.log(`Using specialized SQL for avg_price: ${sqlQuery}`);
+      } else {
+        // For other formulas, generate SQL using our recursive approach
+        sqlQuery = await generateSqlFromDefinition(definition);
+        console.log('Generated SQL for formula test:', sqlQuery);
+      }
       
-      // Execute the SQL directly - no need for executeRawSql since the SQL generation already handles active mappings
+      // Execute the SQL directly
       const queryResult = await db.execute(sql.raw(sqlQuery));
       results = queryResult.rows;
       
@@ -492,8 +528,43 @@ function generateNumericalSql(
       
       // If the formula is specifically for average price (revenue/units)
       if ((leftCol.includes('revenue')) && (rightCol.includes('units'))) {
-        // For average price, use division with NULLIF to handle potential division by zero
-        return `SELECT SUM(${leftCol}) / NULLIF(SUM(${rightCol}), 0) AS result FROM sales_data`;
+        console.log(`Special handling for average price formula: ${leftCol} / ${rightCol}`);
+        
+        // Look up the active revenue fact calculation if it's modified
+        let finalLeftCol = leftCol;
+        let finalRightCol = rightCol;
+        
+        // Check if revenue has been mapped to a fact with a constant multiplier
+        if (leftCol === 'revenue' && activeFactMap.has('revenue')) {
+          const revenueDetails = activeFactMap.get('revenue')!;
+          const revenueCalc = revenueDetails.calculation;
+          console.log(`Found active revenue calculation: ${revenueCalc}`);
+          
+          // Check for revenue * constant pattern
+          const revenueMultiplierMatch = revenueCalc.match(/revenue\s*\*\s*(\d+\.?\d*|\.\d+)/i);
+          if (revenueMultiplierMatch) {
+            const multiplier = revenueMultiplierMatch[1];
+            finalLeftCol = `(revenue * ${multiplier})`;
+            console.log(`Applied revenue multiplier: ${multiplier}`);
+          }
+        }
+        
+        // Check if units has been mapped to a fact with a constant multiplier
+        if (rightCol === 'units' && activeFactMap.has('units')) {
+          const unitsDetails = activeFactMap.get('units')!;
+          const unitsCalc = unitsDetails.calculation;
+          console.log(`Found active units calculation: ${unitsCalc}`);
+          
+          // Check for units * constant pattern
+          const unitsMultiplierMatch = unitsCalc.match(/units\s*\*\s*(\d+\.?\d*|\.\d+)/i);
+          if (unitsMultiplierMatch) {
+            const multiplier = unitsMultiplierMatch[1];
+            finalRightCol = `(units * ${multiplier})`;
+            console.log(`Applied units multiplier: ${multiplier}`);
+          }
+        }
+        
+        return `SELECT SUM(${finalLeftCol}) / NULLIF(SUM(${finalRightCol}), 0) AS result FROM sales_data`;
       }
       
       return `SELECT SUM(${leftCol}) / NULLIF(SUM(${rightCol}), 0) AS result FROM sales_data`;

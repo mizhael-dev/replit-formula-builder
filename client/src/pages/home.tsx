@@ -338,7 +338,8 @@ export default function Home() {
                 return; // Stop processing and wait for user input
               }
               
-              calculation += `${expressionParts.join(' + ')} AS result FROM sales_data`;
+              // Join the expressions properly - don't always use + as the join operator
+              calculation += `${expressionParts.join(' ')} AS result FROM sales_data`;
             }
           } else if (editingDefinition.type === "categorical") {
             // Convert categorical formula to SQL
