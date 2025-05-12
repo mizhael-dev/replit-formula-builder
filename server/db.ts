@@ -2,10 +2,9 @@ import { Pool } from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { sql } from 'drizzle-orm';
 import * as schema from "@shared/schema";
-import { migrateDatabase } from './migrations';
 
 // PostgreSQL connection pool
-export const pool = new Pool({
+const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: {
     rejectUnauthorized: false
@@ -54,36 +53,28 @@ export const initializeDatabase = async () => {
       console.error('Error creating sales_data table:', createError);
     }
 
-    // Create facts table with unified schema
+    // Create facts table
     try {
       await db.execute(sql.raw(`
         CREATE TABLE IF NOT EXISTS facts (
-          fact_id VARCHAR(100) PRIMARY KEY,
+          id VARCHAR(100) PRIMARY KEY,
           id_index INTEGER NOT NULL,
           internal_name VARCHAR(100) NOT NULL,
           user_friendly_name VARCHAR(255) NOT NULL,
           calculation TEXT NOT NULL,
           is_core BOOLEAN NOT NULL,
           is_active BOOLEAN NOT NULL DEFAULT FALSE,
-          formula_definition JSONB,
-          formula_type TEXT,
-          aggregation TEXT,
           created_at TIMESTAMP NOT NULL DEFAULT NOW(),
           updated_at TIMESTAMP NOT NULL DEFAULT NOW()
         )
       `));
       console.log('Created facts table');
-      
-      // Run migrations on existing database for backward compatibility
-      await migrateDatabase();
-
-      // No separate formulas table - formulas are stored in facts table now
 
       // Create active_mappings table
       await db.execute(sql.raw(`
         CREATE TABLE IF NOT EXISTS active_mappings (
           internal_name VARCHAR(100) PRIMARY KEY,
-          fact_id VARCHAR(100) NOT NULL REFERENCES facts(fact_id),
+          fact_id VARCHAR(100) NOT NULL REFERENCES facts(id),
           mapped_at TIMESTAMP NOT NULL DEFAULT NOW(),
           mapped_by VARCHAR(100) NOT NULL
         )
@@ -94,7 +85,7 @@ export const initializeDatabase = async () => {
       await db.execute(sql.raw(`
         CREATE TABLE IF NOT EXISTS fact_versions (
           version_id SERIAL PRIMARY KEY,
-          fact_id VARCHAR(100) NOT NULL REFERENCES facts(fact_id),
+          fact_id VARCHAR(100) NOT NULL REFERENCES facts(id),
           calculation TEXT NOT NULL,
           user_friendly_name VARCHAR(255) NOT NULL,
           updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
@@ -120,7 +111,7 @@ export const initializeDatabase = async () => {
     
     // Insert sample core facts
     await db.execute(sql.raw(`
-      INSERT INTO facts (fact_id, id_index, internal_name, user_friendly_name, calculation, is_core, is_active)
+      INSERT INTO facts (id, id_index, internal_name, user_friendly_name, calculation, is_core, is_active)
       VALUES 
         ('1_core_units', 1, 'units', 'Units', 'SUM(units)', TRUE, TRUE),
         ('1_core_revenue', 1, 'revenue', 'Revenue', 'SUM(revenue)', TRUE, TRUE),

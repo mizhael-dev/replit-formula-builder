@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
 
 interface Fact {
-  fact_id: string;
+  id: string;
   internal_name: string;
   user_friendly_name: string;
   calculation: string;
@@ -22,7 +22,7 @@ interface FactVersion {
 }
 
 interface CreateFactInput {
-  fact_id: string;
+  id: string;
   internal_name: string;
   user_friendly_name: string;
   calculation: string;

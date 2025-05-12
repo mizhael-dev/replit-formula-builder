@@ -34,7 +34,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useLocation } from 'wouter';
 
 interface Fact {
-  fact_id: string;
+  id: string;
   internal_name: string;
   user_friendly_name: string;
   calculation: string;
@@ -75,7 +75,7 @@ export default function FactList({ onViewVersions }: FactListProps) {
   
   // Form state
   const [formState, setFormState] = useState({
-    fact_id: '',
+    id: '',
     internal_name: '',
     user_friendly_name: '',
     calculation: '',
@@ -85,7 +85,7 @@ export default function FactList({ onViewVersions }: FactListProps) {
   // Reset form when dialog closes
   const resetForm = () => {
     setFormState({
-      fact_id: '',
+      id: '',
       internal_name: '',
       user_friendly_name: '',
       calculation: '',
@@ -102,7 +102,7 @@ export default function FactList({ onViewVersions }: FactListProps) {
   const handleEditClick = (fact: Fact) => {
     setSelectedFact(fact);
     setFormState({
-      fact_id: fact.fact_id,
+      id: fact.id,
       internal_name: fact.internal_name,
       user_friendly_name: fact.user_friendly_name,
       calculation: fact.calculation,
@@ -120,7 +120,7 @@ export default function FactList({ onViewVersions }: FactListProps) {
   // Handle set active click
   const handleSetActiveClick = async (fact: Fact) => {
     try {
-      await setActiveFact(fact.fact_id);
+      await setActiveFact(fact.id);
       toast({
         title: 'Success',
         description: `Fact "${fact.user_friendly_name}" is now active.`,
@@ -137,7 +137,7 @@ export default function FactList({ onViewVersions }: FactListProps) {
   // Handle toggle active click
   const handleToggleActiveClick = async (fact: Fact) => {
     try {
-      const updatedFact = await toggleFactActive(fact.fact_id);
+      const updatedFact = await toggleFactActive(fact.id);
       const newStatus = updatedFact.is_active ? 'active' : 'inactive';
       toast({
         title: 'Success',
@@ -157,7 +157,7 @@ export default function FactList({ onViewVersions }: FactListProps) {
     e.preventDefault();
     try {
       await createFact({
-        fact_id: formState.fact_id,
+        id: formState.id,
         internal_name: formState.internal_name,
         user_friendly_name: formState.user_friendly_name,
         calculation: formState.calculation,
@@ -184,7 +184,7 @@ export default function FactList({ onViewVersions }: FactListProps) {
     if (!selectedFact) return;
     
     try {
-      await updateFact(selectedFact.fact_id, {
+      await updateFact(selectedFact.id, {
         user_friendly_name: formState.user_friendly_name,
         calculation: formState.calculation,
         updated_by: 'system'
@@ -209,7 +209,7 @@ export default function FactList({ onViewVersions }: FactListProps) {
     if (!selectedFact) return;
     
     try {
-      await deleteFact(selectedFact.fact_id);
+      await deleteFact(selectedFact.id);
       setIsDeleteDialogOpen(false);
       toast({
         title: 'Success',
@@ -275,8 +275,8 @@ export default function FactList({ onViewVersions }: FactListProps) {
                 </TableRow>
               ) : (
                 filteredFacts.map(fact => (
-                  <TableRow key={fact.fact_id}>
-                    <TableCell className="font-mono text-xs">{fact.fact_id}</TableCell>
+                  <TableRow key={fact.id}>
+                    <TableCell className="font-mono text-xs">{fact.id}</TableCell>
                     <TableCell>{fact.internal_name}</TableCell>
                     <TableCell>{fact.user_friendly_name}</TableCell>
                     <TableCell className="font-mono text-xs max-w-[200px] truncate">
@@ -317,7 +317,7 @@ export default function FactList({ onViewVersions }: FactListProps) {
                           variant="outline" 
                           size="icon"
                           title="View History"
-                          onClick={() => onViewVersions(fact.fact_id)}
+                          onClick={() => onViewVersions(fact.id)}
                         >
                           <HistoryIcon className="h-4 w-4" />
                         </Button>
@@ -382,13 +382,13 @@ export default function FactList({ onViewVersions }: FactListProps) {
           <form onSubmit={handleCreateSubmit}>
             <div className="grid gap-4 py-4">
               <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="fact_id" className="text-right">
+                <Label htmlFor="id" className="text-right">
                   ID
                 </Label>
                 <Input
-                  id="fact_id"
-                  value={formState.fact_id}
-                  onChange={(e) => setFormState({...formState, fact_id: e.target.value})}
+                  id="id"
+                  value={formState.id}
+                  onChange={(e) => setFormState({...formState, id: e.target.value})}
                   className="col-span-3"
                   required
                 />
@@ -481,12 +481,12 @@ export default function FactList({ onViewVersions }: FactListProps) {
           <form onSubmit={handleEditSubmit}>
             <div className="grid gap-4 py-4">
               <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="edit-fact-id" className="text-right">
+                <Label htmlFor="edit-id" className="text-right">
                   ID
                 </Label>
                 <Input
-                  id="edit-fact-id"
-                  value={formState.fact_id}
+                  id="edit-id"
+                  value={formState.id}
                   className="col-span-3"
                   disabled
                 />

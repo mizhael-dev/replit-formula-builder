@@ -1,7 +1,6 @@
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
-import { migrateDatabase } from './migrations';
 
 const app = express();
 app.use(express.json());
@@ -38,14 +37,6 @@ app.use((req, res, next) => {
 });
 
 (async () => {
-  // Run migrations first to ensure all necessary columns exist
-  try {
-    await migrateDatabase();
-    console.log('Database migrations completed successfully');
-  } catch (error) {
-    console.error('Error running migrations:', error);
-  }
-  
   const server = await registerRoutes(app);
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {

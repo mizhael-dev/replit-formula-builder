@@ -1,45 +1,16 @@
 import { Router, Request, Response } from 'express';
 import { storage } from '../storage';
 import { db } from '../db';
-import { facts, factVersions, activeMappings } from '@shared/schema';
-import { and, eq, not, desc, sql, isNull } from 'drizzle-orm';
+import { facts, factVersions, activeMappings, formulas } from '@shared/schema';
+import { and, eq, not, desc, sql } from 'drizzle-orm';
 
 export const factsRouter = Router();
 
-// Get all facts (core facts + latest non-core facts)
+// Get all facts
 factsRouter.get('/', async (_req: Request, res: Response) => {
   try {
-    // First, get all facts
     const allFacts = await db.select().from(facts);
-    
-    // Separate core from non-core facts
-    const coreFacts = allFacts.filter(fact => fact.is_core);
-    const nonCoreFacts = allFacts.filter(fact => !fact.is_core);
-    
-    // Group non-core facts by internal_name
-    const nonCoreFactsByName: Record<string, typeof allFacts[0][]> = {};
-    for (const fact of nonCoreFacts) {
-      if (!nonCoreFactsByName[fact.internal_name]) {
-        nonCoreFactsByName[fact.internal_name] = [];
-      }
-      nonCoreFactsByName[fact.internal_name].push(fact);
-    }
-    
-    // For each non-core group, get only the latest fact (by updated_at timestamp)
-    const latestNonCoreFacts = Object.values(nonCoreFactsByName).map(facts => {
-      return facts.sort((a, b) => {
-        return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
-      })[0];
-    });
-    
-    // Combine core facts with latest non-core facts
-    const combinedFacts = [...coreFacts, ...latestNonCoreFacts];
-    
-    // Log for debugging
-    console.log(`Returning ${combinedFacts.length} facts (${coreFacts.length} core, ${latestNonCoreFacts.length} non-core)`, 
-      combinedFacts.map(f => `${f.fact_id} (${f.internal_name}) - ${f.is_core ? 'core' : 'user'}`));
-    
-    res.json(combinedFacts);
+    res.json(allFacts);
   } catch (error) {
     console.error('Error fetching facts:', error);
     res.status(500).json({ error: 'Failed to fetch facts' });
@@ -50,7 +21,7 @@ factsRouter.get('/', async (_req: Request, res: Response) => {
 factsRouter.get('/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const [fact] = await db.select().from(facts).where(eq(facts.fact_id, id));
+    const [fact] = await db.select().from(facts).where(eq(facts.id, id));
     
     if (!fact) {
       return res.status(404).json({ error: 'Fact not found' });
@@ -83,18 +54,18 @@ factsRouter.get('/by-internal-name/:internalName', async (req: Request, res: Res
 // Create a new fact
 factsRouter.post('/', async (req: Request, res: Response) => {
   try {
-    const { fact_id, internal_name, user_friendly_name, calculation, is_core } = req.body;
+    const { id, internal_name, user_friendly_name, calculation, is_core } = req.body;
     
     // Validate required fields
-    if (!fact_id || !internal_name || !user_friendly_name || !calculation) {
+    if (!id || !internal_name || !user_friendly_name || !calculation) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
     
     // Check if fact with same ID already exists
-    const [existingFact] = await db.select({ id: facts.fact_id })
+    const [existingFact] = await db.select({ id: facts.id })
       .from(facts)
       .where(
-        eq(facts.fact_id, fact_id)
+        eq(facts.id, id)
       );
       
     if (existingFact) {
@@ -103,7 +74,7 @@ factsRouter.post('/', async (req: Request, res: Response) => {
     
     // For core facts, check if a core fact with the same internal name already exists
     if (is_core) {
-      const [existingCoreFact] = await db.select({ id: facts.fact_id })
+      const [existingCoreFact] = await db.select({ id: facts.id })
         .from(facts)
         .where(
           and(
@@ -119,12 +90,12 @@ factsRouter.post('/', async (req: Request, res: Response) => {
     
     // For non-core facts, we allow duplicates with the same internal name, as we generate new IDs
     
-    // Extract the id_index from the fact_id
-    const id_index = parseInt(fact_id.split('_')[0]);
+    // Extract the id_index from the ID
+    const id_index = parseInt(id.split('_')[0]);
     
     // Insert new fact
     const [newFact] = await db.insert(facts).values({
-      fact_id: fact_id,
+      id,
       id_index,
       internal_name,
       user_friendly_name,
@@ -137,7 +108,7 @@ factsRouter.post('/', async (req: Request, res: Response) => {
     
     // Create initial version
     await db.insert(factVersions).values({
-      fact_id: fact_id,
+      fact_id: id,
       calculation,
       user_friendly_name,
       updated_at: new Date(),
@@ -158,7 +129,7 @@ factsRouter.put('/:id', async (req: Request, res: Response) => {
     const { user_friendly_name, calculation, updated_by = 'system' } = req.body;
     
     // Check if fact exists
-    const [existingFact] = await db.select().from(facts).where(eq(facts.fact_id, id));
+    const [existingFact] = await db.select().from(facts).where(eq(facts.id, id));
     
     if (!existingFact) {
       return res.status(404).json({ error: 'Fact not found' });
@@ -171,7 +142,7 @@ factsRouter.put('/:id', async (req: Request, res: Response) => {
         calculation: calculation || existingFact.calculation,
         updated_at: new Date()
       })
-      .where(eq(facts.fact_id, id))
+      .where(eq(facts.id, id))
       .returning();
     
     // Create new version
@@ -196,7 +167,7 @@ factsRouter.delete('/:id', async (req: Request, res: Response) => {
     const { id } = req.params;
     
     // Check if fact exists
-    const [existingFact] = await db.select().from(facts).where(eq(facts.fact_id, id));
+    const [existingFact] = await db.select().from(facts).where(eq(facts.id, id));
     
     if (!existingFact) {
       return res.status(404).json({ error: 'Fact not found' });
@@ -215,9 +186,6 @@ factsRouter.delete('/:id', async (req: Request, res: Response) => {
     // Get the internal name of the fact for formula cleanup
     const internalName = existingFact.internal_name;
     
-    // Get the user_friendly_name of the fact to find matching formulas
-    const userFriendlyName = existingFact.user_friendly_name;
-    
     // Delete related active mappings
     await db.delete(activeMappings)
       .where(eq(activeMappings.fact_id, id));
@@ -225,37 +193,14 @@ factsRouter.delete('/:id', async (req: Request, res: Response) => {
     // Delete related versions
     await db.delete(factVersions)
       .where(eq(factVersions.fact_id, id));
-      
-    // Find and delete any formula-type facts with the same name as the fact
-    const formulaFacts = await db.select().from(facts)
-      .where(
-        and(
-          eq(facts.internal_name, userFriendlyName),
-          eq(facts.is_core, false),
-          not(isNull(facts.formula_definition))
-        )
-      );
     
-    // Delete these formula-type facts
-    for (const formulaFact of formulaFacts) {
-      console.log(`Deleting formula-type fact ${formulaFact.fact_id} associated with fact ${id}`);
-      await db.delete(facts)
-        .where(eq(facts.fact_id, formulaFact.fact_id));
-    }
-    
-    // Update all formula-type facts that reference this fact
-    // First, get all formula-type facts
-    const allFormulas = await db.select().from(facts)
-      .where(
-        and(
-          eq(facts.is_core, false),
-          not(isNull(facts.formula_definition))
-        )
-      );
+    // Update all formulas that reference this fact
+    // First, get all formulas
+    const allFormulas = await db.select().from(formulas);
     
     // Process each formula to remove references to the deleted fact
     for (const formula of allFormulas) {
-      let definition: any = formula.formula_definition;
+      let definition: any = formula.definition;
       let updated = false;
       
       // Check if we need to handle this as a JSON object
@@ -306,18 +251,18 @@ factsRouter.delete('/:id', async (req: Request, res: Response) => {
       
       // Update the formula if changes were made
       if (updated) {
-        await db.update(facts)
+        await db.update(formulas)
           .set({ 
-            formula_definition: definition,
-            updated_at: new Date()
+            definition,
+            updated_at: new Date().getTime().toString()
           })
-          .where(eq(facts.fact_id, formula.fact_id));
+          .where(eq(formulas.id, formula.id));
       }
     }
     
     // Delete the fact
     await db.delete(facts)
-      .where(eq(facts.fact_id, id));
+      .where(eq(facts.id, id));
     
     res.status(204).send();
   } catch (error) {
@@ -332,7 +277,7 @@ factsRouter.get('/:id/versions', async (req: Request, res: Response) => {
     const { id } = req.params;
     
     // Check if fact exists
-    const [fact] = await db.select().from(facts).where(eq(facts.fact_id, id));
+    const [fact] = await db.select().from(facts).where(eq(facts.id, id));
     
     if (!fact) {
       return res.status(404).json({ error: 'Fact not found' });
@@ -358,7 +303,7 @@ factsRouter.post('/:id/revert/:versionId', async (req: Request, res: Response) =
     const { updated_by = 'system' } = req.body;
     
     // Check if fact exists
-    const [fact] = await db.select().from(facts).where(eq(facts.fact_id, id));
+    const [fact] = await db.select().from(facts).where(eq(facts.id, id));
     
     if (!fact) {
       return res.status(404).json({ error: 'Fact not found' });
@@ -392,7 +337,7 @@ factsRouter.post('/:id/revert/:versionId', async (req: Request, res: Response) =
         calculation: version.calculation,
         updated_at: new Date()
       })
-      .where(eq(facts.fact_id, id))
+      .where(eq(facts.id, id))
       .returning();
     
     // Create a new version entry for the revert
@@ -417,7 +362,7 @@ factsRouter.post('/set-active/:factId', async (req: Request, res: Response) => {
     const { factId } = req.params;
     
     // Check if fact exists
-    const [fact] = await db.select().from(facts).where(eq(facts.fact_id, factId));
+    const [fact] = await db.select().from(facts).where(eq(facts.id, factId));
     
     if (!fact) {
       return res.status(404).json({ error: 'Fact not found' });
@@ -429,14 +374,14 @@ factsRouter.post('/set-active/:factId', async (req: Request, res: Response) => {
       .where(
         and(
           eq(facts.internal_name, fact.internal_name),
-          not(eq(facts.fact_id, factId))
+          not(eq(facts.id, factId))
         )
       );
     
     // Then, set this fact as active
     const [updatedFact] = await db.update(facts)
       .set({ is_active: true })
-      .where(eq(facts.fact_id, factId))
+      .where(eq(facts.id, factId))
       .returning();
     
     // Update the active mapping for this internal name
@@ -470,7 +415,7 @@ factsRouter.post('/toggle-active/:factId', async (req: Request, res: Response) =
     const { factId } = req.params;
     
     // Check if fact exists
-    const [fact] = await db.select().from(facts).where(eq(facts.fact_id, factId));
+    const [fact] = await db.select().from(facts).where(eq(facts.id, factId));
     
     if (!fact) {
       return res.status(404).json({ error: 'Fact not found' });
@@ -506,7 +451,7 @@ factsRouter.post('/toggle-active/:factId', async (req: Request, res: Response) =
     // Update the fact's active status
     const [updatedFact] = await db.update(facts)
       .set({ is_active: newActiveStatus })
-      .where(eq(facts.fact_id, factId))
+      .where(eq(facts.id, factId))
       .returning();
     
     // If activating, update the active mapping

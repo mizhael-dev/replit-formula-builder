@@ -149,7 +149,7 @@ export default function Home() {
           const initialCalculation = "SELECT units FROM sales_data"; // Default calculation
           
           await createFact({
-            fact_id: factId,
+            id: factId,
             internal_name: factFormState.internal_name,
             user_friendly_name: factFormState.user_friendly_name,
             calculation: initialCalculation,
@@ -177,7 +177,7 @@ export default function Home() {
         const initialCalculation = "SELECT units FROM sales_data"; // Default calculation
         
         await createFact({
-          fact_id: factId,
+          id: factId,
           internal_name: factFormState.internal_name,
           user_friendly_name: factFormState.user_friendly_name,
           calculation: initialCalculation,
@@ -198,7 +198,7 @@ export default function Home() {
         const initialCalculation = "SELECT units FROM sales_data"; // Default calculation
         
         await createFact({
-          fact_id: factId,
+          id: factId,
           internal_name: factFormState.internal_name,
           user_friendly_name: factFormState.user_friendly_name,
           calculation: initialCalculation,
@@ -218,11 +218,8 @@ export default function Home() {
       await setActiveFact(factId);
       
       // Create the new formula with fact information
-      // We'll combine the formula and fact creation to ensure consistency
-      // Note: Adding fact_id and using type assertion to bypass TypeScript issues
-      const newFormula = {
+      const newFormula: Formula = {
         id: 0, // Will be set by the server
-        fact_id: factId, // This is required by the Formula type but causes TypeScript errors
         name: factFormState.user_friendly_name,
         type: "numerical",
         definition: {
@@ -238,26 +235,11 @@ export default function Home() {
         aggregation: "sum",
         created_at: String(Date.now()),
         updated_at: String(Date.now())
-      } as Formula; // Force TypeScript to accept this
-      
-      // Create a payload for the backend that includes internal_name
-      const formulaPayload = {
-        ...newFormula,
-        // Make sure we use the correct internal_name from factFormState
-        internal_name: factFormState.internal_name // Pass internal_name separately
       };
       
       // Set the formula as current
       setCurrentFormula(newFormula);
-      
-      // When we actually create/save the formula, use this payload instead
-      // This ensures we pass the internal_name to the server
-      (newFormula as any).internal_name = factFormState.internal_name;
-      
       setEditingDefinition(newFormula.definition as FormulaDefinition);
-      
-      // We need to pass the formulaPayload to any further operations
-      // that might create a formula, like handleSaveFormula
       setTestResults(null);
     } catch (error) {
       console.error("Error creating fact:", error);
@@ -286,7 +268,6 @@ export default function Home() {
     setIsLoading(true);
     try {
       // Ensure timestamps are strings for consistency
-      // Add internal_name if we have it from factFormState
       const formulaToSave = {
         ...currentFormula,
         definition: editingDefinition,
@@ -294,17 +275,15 @@ export default function Home() {
         created_at: typeof currentFormula.created_at === 'number' 
           ? String(currentFormula.created_at) 
           : currentFormula.created_at,
-        updated_at: String(Date.now()),
-        // Pass internal_name if available to ensure consistency
-        internal_name: factFormState?.internal_name
+        updated_at: String(Date.now())
       };
 
       console.log("Saving formula:", JSON.stringify(formulaToSave, null, 2));
 
       let savedFormula;
       if (currentFormula.id === 0) {
-        // Create new formula - use type assertion to bypass TypeScript errors
-        savedFormula = await createFormula(formulaToSave as any);
+        // Create new formula
+        savedFormula = await createFormula(formulaToSave);
         
         // Check if we need to update the fact record
         if (createdFactId) {
@@ -373,31 +352,9 @@ export default function Home() {
                 } else {
                   calculation += `SUM(${expressionParts.join(' ')}) AS result FROM sales_data`;
                 }
-              } else if (expressionParts.length > 0) {
-                // Standard case - wrap the entire expression in aggregation
-                // Check if any of the operands are core facts that need SUMs
-                let needsAggregation = false;
-                const coreColumns = ['units', 'revenue', 'cost_total'];
-                
-                for (const element of editingDefinition.elements || []) {
-                  if (coreColumns.includes(element.left) || 
-                     (element.rightType === 'fact' && element.right && coreColumns.includes(element.right))) {
-                    needsAggregation = true;
-                    break;
-                  }
-                }
-                
-                if (needsAggregation) {
-                  // If core columns are involved, we need to apply SUM
-                  calculation += `SUM(${expressionParts.join(' ')}) AS result FROM sales_data`;
-                  console.log(`Generated aggregated calculation: ${calculation}`);
-                } else {
-                  calculation += `${expressionParts.join(' ')} AS result FROM sales_data`;
-                }
               } else {
-                // Empty expression parts - use a default
-                calculation += `0 AS result FROM sales_data`;
-                console.error("Empty calculation detected, using fallback");
+                // Standard case - wrap the entire expression in aggregation
+                calculation += `${expressionParts.join(' ')} AS result FROM sales_data`;
               }
             }
           } else if (editingDefinition.type === "categorical") {
@@ -451,10 +408,7 @@ export default function Home() {
         });
       } else {
         // Update existing formula
-        // Remove the internal_name property to avoid changing it during updates
-        const { internal_name, ...updatePayload } = formulaToSave;
-        console.log("Updating formula with payload:", JSON.stringify(updatePayload, null, 2));
-        savedFormula = await updateFormula(currentFormula.id, updatePayload as any);
+        savedFormula = await updateFormula(currentFormula.id, formulaToSave);
         toast({
           title: "Formula updated",
           description: `Formula "${savedFormula.name}" has been updated.`,

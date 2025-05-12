@@ -13,11 +13,10 @@ import { Label } from '@/components/ui/label';
 import { useFacts } from '@/hooks/useFacts';
 
 interface Fact {
-  fact_id: string;
+  id: string;
   internal_name: string;
   user_friendly_name: string;
   is_active: boolean;
-  is_core?: boolean;
 }
 
 interface FactIdSelectorProps {
@@ -31,14 +30,10 @@ export default function FactIdSelector({ open, onClose, factName, onSelect }: Fa
   const [selectedFactId, setSelectedFactId] = useState<string>('');
   const { facts } = useFacts();
   
-  // Filter facts that match the internal_name, including core facts
+  // Filter facts that match the internal_name
   const matchingFacts = Array.isArray(facts) 
     ? facts.filter((fact: Fact) => fact.internal_name === factName)
     : [];
-    
-  // Add debug logging to see what facts we have
-  console.log(`Found ${matchingFacts.length} matching facts for ${factName}:`, 
-    matchingFacts.map(f => `${f.fact_id} (${f.internal_name}) - ${f.is_core ? 'core' : 'user'}`));
   
   useEffect(() => {
     // Reset selection when dialog opens
@@ -79,8 +74,8 @@ export default function FactIdSelector({ open, onClose, factName, onSelect }: Fa
               </SelectTrigger>
               <SelectContent>
                 {matchingFacts.map((fact: Fact) => (
-                  <SelectItem key={fact.fact_id} value={fact.fact_id}>
-                    {fact.fact_id} - {fact.user_friendly_name} {fact.is_active ? '(Active)' : ''} {fact.is_core ? '(Core)' : ''}
+                  <SelectItem key={fact.id} value={fact.id}>
+                    {fact.id} - {fact.user_friendly_name} {fact.is_active ? '(Active)' : ''}
                   </SelectItem>
                 ))}
               </SelectContent>

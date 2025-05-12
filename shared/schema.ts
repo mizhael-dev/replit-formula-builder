@@ -39,18 +39,33 @@ export const insertSalesDataSchema = createInsertSchema(salesData).omit({
 export type InsertSalesData = z.infer<typeof insertSalesDataSchema>;
 export type SalesData = typeof salesData.$inferSelect;
 
-// Facts table (unified with formulas)
+// Formula schema
+export const formulas = pgTable("formulas", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  type: text("type").notNull(), // 'numerical' or 'categorical'
+  definition: jsonb("definition").notNull(),
+  aggregation: text("aggregation").notNull(), // 'sum' or 'weightedAverage'
+  created_at: text("created_at").notNull(),
+  updated_at: text("updated_at").notNull(),
+});
+
+export const insertFormulaSchema = createInsertSchema(formulas).omit({
+  id: true,
+});
+
+export type InsertFormula = z.infer<typeof insertFormulaSchema>;
+export type Formula = typeof formulas.$inferSelect;
+
+// Facts table
 export const facts = pgTable("facts", {
-  fact_id: varchar("fact_id", { length: 100 }).primaryKey(), // Renamed from 'id' to 'fact_id'
+  id: varchar("id", { length: 100 }).primaryKey(),
   id_index: integer("id_index").notNull(), // Numeric part of the ID for easier tracking
   internal_name: varchar("internal_name", { length: 100 }).notNull(),
   user_friendly_name: varchar("user_friendly_name", { length: 255 }).notNull(),
   calculation: text("calculation").notNull(),
-  is_core: boolean("is_core").notNull(), // core facts=true, formulas=false
+  is_core: boolean("is_core").notNull(),
   is_active: boolean("is_active").default(false).notNull(),
-  formula_definition: jsonb("formula_definition"), // NULL for basic facts, populated for formulas
-  formula_type: text("formula_type"), // NULL for basic facts, 'numerical'/'categorical' for formulas  
-  aggregation: text("aggregation"), // NULL for basic facts, 'sum'/'weightedAverage' for formulas
   created_at: timestamp("created_at").defaultNow().notNull(),
   updated_at: timestamp("updated_at").defaultNow().notNull()
 });
@@ -63,34 +78,10 @@ export const insertFactSchema = createInsertSchema(facts).omit({
 export type InsertFact = z.infer<typeof insertFactSchema>;
 export type Fact = typeof facts.$inferSelect;
 
-// Formula types for backward compatibility with UI
-// These are derived from facts table now, no separate physical table
-export type Formula = {
-  id: number;
-  fact_id: string;
-  name: string;
-  internal_name?: string; // Add optional internal_name field for consistency
-  type: string;
-  definition: unknown;
-  aggregation: string;
-  created_at: string;
-  updated_at: string;
-};
-
-export type InsertFormula = {
-  name: string;
-  internal_name?: string; // Add optional internal_name field
-  type: string;
-  definition: unknown;
-  aggregation: string;
-  created_at: string;
-  updated_at: string;
-};
-
 // Active mappings table
 export const activeMappings = pgTable("active_mappings", {
   internal_name: varchar("internal_name", { length: 100 }).primaryKey(),
-  fact_id: varchar("fact_id", { length: 100 }).notNull().references(() => facts.fact_id),
+  fact_id: varchar("fact_id", { length: 100 }).notNull().references(() => facts.id),
   mapped_at: timestamp("mapped_at").defaultNow().notNull(),
   mapped_by: varchar("mapped_by", { length: 100 }).notNull()
 });
@@ -105,7 +96,7 @@ export type ActiveMapping = typeof activeMappings.$inferSelect;
 // Fact versions table
 export const factVersions = pgTable("fact_versions", {
   version_id: serial("version_id").primaryKey(),
-  fact_id: varchar("fact_id", { length: 100 }).notNull().references(() => facts.fact_id),
+  fact_id: varchar("fact_id", { length: 100 }).notNull().references(() => facts.id),
   calculation: text("calculation").notNull(),
   user_friendly_name: varchar("user_friendly_name", { length: 255 }).notNull(),
   updated_at: timestamp("updated_at").defaultNow().notNull(),

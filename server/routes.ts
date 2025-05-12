@@ -4,10 +4,10 @@ import { storage } from "./storage";
 import { db } from "./db";
 import { initializeDatabase } from "./db";
 import { 
-  type InsertFormula,
-  type FormulaDefinition, 
-  type NumericalFormulaElement,
-  type CategoricalFormula,
+  insertFormulaSchema, 
+  FormulaDefinition, 
+  NumericalFormulaElement,
+  CategoricalFormula,
   facts as factsTable,
   factVersions
 } from "@shared/schema";
@@ -62,9 +62,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Log the incoming request
       console.log('POST /api/formulas request body:', JSON.stringify(req.body));
       
-      // Validate request body with simplified check (no schema validation)
-      // Because we now use a TypeScript type instead of a Zod schema
-      const formulaData = req.body as InsertFormula;
+      // Validate request body
+      const formulaData = insertFormulaSchema.parse(req.body);
       
       // Check if formula with the same name exists
       const existingFormula = await storage.getFormulaByName(formulaData.name);
@@ -116,9 +115,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: 'Formula not found' });
       }
       
-      // Validate request body with simplified check (no schema validation)
-      // Because we now use a TypeScript type instead of a Zod schema
-      const formulaData = req.body as Partial<InsertFormula>;
+      // Validate request body
+      const formulaData = insertFormulaSchema.partial().parse(req.body);
       
       // If name is changing, check if it's unique
       if (formulaData.name && formulaData.name !== existingFormula.name) {
@@ -194,15 +192,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Delete each matching inactive fact
       for (const fact of inactiveFacts) {
-        console.log(`Deleting fact ${fact.fact_id} associated with formula ${id}`);
+        console.log(`Deleting fact ${fact.id} associated with formula ${id}`);
         
         // Delete related fact versions
         await db.delete(factVersions)
-          .where(eq(factVersions.fact_id, fact.fact_id));
+          .where(eq(factVersions.fact_id, fact.id));
         
         // Delete the fact
         await db.delete(factsTable)
-          .where(eq(factsTable.fact_id, fact.fact_id));
+          .where(eq(factsTable.id, fact.id));
       }
       
       // Delete formula
@@ -280,8 +278,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         
         // Get active revenue fact calculation
         const revenueFactResult = await db.execute(sql`
-          SELECT f.fact_id, f.calculation FROM facts f 
-          JOIN active_mappings am ON f.fact_id = am.fact_id 
+          SELECT f.id, f.calculation FROM facts f 
+          JOIN active_mappings am ON f.id = am.fact_id 
           WHERE f.internal_name = 'revenue'
         `);
         
@@ -358,9 +356,9 @@ async function generateSqlFromDefinition(definition: FormulaDefinition): Promise
     
     // Get all active facts with their calculations to resolve references
     const activeFactsResult = await db.execute(sql`
-      SELECT f.fact_id, f.internal_name, f.calculation 
+      SELECT f.id, f.internal_name, f.calculation 
       FROM facts f
-      WHERE f.is_active = true OR f.fact_id IN (SELECT fact_id FROM active_mappings)
+      WHERE f.is_active = true OR f.id IN (SELECT fact_id FROM active_mappings)
     `);
     
     // Create a mapping of internal name to active fact details
@@ -368,7 +366,7 @@ async function generateSqlFromDefinition(definition: FormulaDefinition): Promise
     const factIdMap = new Map<string, { internalName: string, calculation: string }>();
     
     for (const fact of activeFactsResult.rows) {
-      const id = fact.fact_id as string;
+      const id = fact.id as string;
       const internalName = fact.internal_name as string;
       const calculation = fact.calculation as string;
       
@@ -383,7 +381,7 @@ async function generateSqlFromDefinition(definition: FormulaDefinition): Promise
     const activeMappingsResult = await db.execute(sql`
       SELECT f.internal_name, am.fact_id 
       FROM active_mappings am
-      JOIN facts f ON am.fact_id = f.fact_id
+      JOIN facts f ON am.fact_id = f.id
     `);
     
     // Create a mapping from internal name to active fact ID
@@ -770,7 +768,7 @@ async function executeRawSql(sqlQuery: string): Promise<any[]> {
     const activeMappingsResult = await db.execute(sql`
       SELECT f.internal_name, am.fact_id 
       FROM active_mappings am
-      JOIN facts f ON am.fact_id = f.fact_id
+      JOIN facts f ON am.fact_id = f.id
     `);
     
     // Create a mapping from internal_name to fact_id for active facts
