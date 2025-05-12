@@ -62,10 +62,10 @@ factsRouter.post('/', async (req: Request, res: Response) => {
     }
     
     // Check if fact with same ID already exists
-    const [existingFact] = await db.select({ id: facts.id })
+    const [existingFact] = await db.select({ id: facts.fact_id })
       .from(facts)
       .where(
-        eq(facts.id, id)
+        eq(facts.fact_id, id)
       );
       
     if (existingFact) {
@@ -74,7 +74,7 @@ factsRouter.post('/', async (req: Request, res: Response) => {
     
     // For core facts, check if a core fact with the same internal name already exists
     if (is_core) {
-      const [existingCoreFact] = await db.select({ id: facts.id })
+      const [existingCoreFact] = await db.select({ id: facts.fact_id })
         .from(facts)
         .where(
           and(
@@ -95,7 +95,7 @@ factsRouter.post('/', async (req: Request, res: Response) => {
     
     // Insert new fact
     const [newFact] = await db.insert(facts).values({
-      id,
+      fact_id: id,
       id_index,
       internal_name,
       user_friendly_name,
@@ -129,7 +129,7 @@ factsRouter.put('/:id', async (req: Request, res: Response) => {
     const { user_friendly_name, calculation, updated_by = 'system' } = req.body;
     
     // Check if fact exists
-    const [existingFact] = await db.select().from(facts).where(eq(facts.id, id));
+    const [existingFact] = await db.select().from(facts).where(eq(facts.fact_id, id));
     
     if (!existingFact) {
       return res.status(404).json({ error: 'Fact not found' });
@@ -142,7 +142,7 @@ factsRouter.put('/:id', async (req: Request, res: Response) => {
         calculation: calculation || existingFact.calculation,
         updated_at: new Date()
       })
-      .where(eq(facts.id, id))
+      .where(eq(facts.fact_id, id))
       .returning();
     
     // Create new version
