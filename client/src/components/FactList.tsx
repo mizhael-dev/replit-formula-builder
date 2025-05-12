@@ -205,8 +205,8 @@ export default function FactList({ onViewVersions }: FactListProps) {
   };
   
   // Filter facts based on search text
-  const filteredFacts = facts ? 
-    [...facts].filter(fact => 
+  const filteredFacts = Array.isArray(facts) ? 
+    facts.filter(fact => 
       fact.internal_name.toLowerCase().includes(filterText.toLowerCase()) ||
       fact.user_friendly_name.toLowerCase().includes(filterText.toLowerCase())
     ) : 
@@ -313,7 +313,7 @@ export default function FactList({ onViewVersions }: FactListProps) {
                             <CheckIcon className="h-4 w-4" />
                           </Button>
                         )}
-                        {!fact.is_core && (
+                        {!fact.is_core && !fact.is_active && (
                           <Button 
                             variant="outline"
                             size="icon"

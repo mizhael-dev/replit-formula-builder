@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { storage } from '../storage';
 import { db } from '../db';
 import { facts, factVersions, activeMappings } from '@shared/schema';
-import { and, eq, not } from 'drizzle-orm';
+import { and, eq, not, desc } from 'drizzle-orm';
 
 export const factsRouter = Router();
 
@@ -178,6 +178,11 @@ factsRouter.delete('/:id', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Cannot delete a core fact' });
     }
     
+    // Check if the fact is active
+    if (existingFact.is_active) {
+      return res.status(400).json({ error: 'Cannot delete an active fact. Please set another fact as active first.' });
+    }
+    
     // Delete related active mappings
     await db.delete(activeMappings)
       .where(eq(activeMappings.fact_id, id));
@@ -213,7 +218,7 @@ factsRouter.get('/:id/versions', async (req: Request, res: Response) => {
     const versions = await db.select()
       .from(factVersions)
       .where(eq(factVersions.fact_id, id))
-      .orderBy(factVersions.version_id, 'desc');
+      .orderBy(factVersions.version_id);
     
     res.json(versions);
   } catch (error) {
