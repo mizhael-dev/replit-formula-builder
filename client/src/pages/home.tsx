@@ -218,9 +218,12 @@ export default function Home() {
       await setActiveFact(factId);
       
       // Create the new formula with fact information
+      // IMPORTANT: We're using the internal_name as the formula name to ensure
+      // the same fact is found and updated in server/storage.ts
       const newFormula: Formula = {
         id: 0, // Will be set by the server
-        name: factFormState.user_friendly_name,
+        name: factFormState.user_friendly_name, // Use user_friendly_name for display
+        internal_name: factFormState.internal_name, // Add internal_name to match the fact
         type: "numerical",
         definition: {
           type: "numerical",

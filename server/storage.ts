@@ -109,13 +109,21 @@ export class DatabaseStorage implements IStorage {
       // This method should not create a separate formula entry anymore
       // We'll only modify the existing fact or create a new fact with formula data
       
-      // Check if we already have a fact created for this formula
-      const normalizedName = insertFormula.name.toLowerCase().replace(/\s+/g, '_');
-      const [existingFact] = await db.select().from(facts)
-        .where(eq(facts.internal_name, normalizedName));
+      // Determine the internal name - we need to be consistent here
+      // First, check if the request already has an internal_name field (from the UI)
+      // If not, fall back to normalizing the display name
+      const baseInternalName = (insertFormula as any).internal_name || 
+                               insertFormula.name.toLowerCase().replace(/\s+/g, '_');
+                               
+      console.log(`Creating formula with internal_name: ${baseInternalName}, display name: ${insertFormula.name}`);
       
-      if (existingFact) {
-        // Just update the existing fact with formula definition
+      // First check if we have a fact with this ID from the UI
+      const [existingFactById] = await db.select().from(facts)
+        .where(eq(facts.fact_id, `1_edited_${baseInternalName}`));
+      
+      if (existingFactById) {
+        console.log(`Found existing fact by ID: ${existingFactById.fact_id}`);
+        // Update the existing fact
         const [updatedFact] = await db.update(facts)
           .set({
             user_friendly_name: insertFormula.name,
@@ -124,7 +132,28 @@ export class DatabaseStorage implements IStorage {
             aggregation: insertFormula.aggregation,
             updated_at: new Date()
           })
-          .where(eq(facts.fact_id, existingFact.fact_id))
+          .where(eq(facts.fact_id, existingFactById.fact_id))
+          .returning();
+        
+        return this.factToFormula(updatedFact);
+      }
+      
+      // If we don't find by ID, look by internal_name
+      const [existingFactByName] = await db.select().from(facts)
+        .where(eq(facts.internal_name, baseInternalName));
+      
+      if (existingFactByName) {
+        console.log(`Found existing fact by internal_name: ${existingFactByName.fact_id}`);
+        // Update the existing fact
+        const [updatedFact] = await db.update(facts)
+          .set({
+            user_friendly_name: insertFormula.name,
+            formula_definition: insertFormula.definition,
+            formula_type: insertFormula.type,
+            aggregation: insertFormula.aggregation,
+            updated_at: new Date()
+          })
+          .where(eq(facts.fact_id, existingFactByName.fact_id))
           .returning();
         
         return this.factToFormula(updatedFact);
@@ -132,7 +161,9 @@ export class DatabaseStorage implements IStorage {
       
       // If no fact exists, create a new one
       const idIndex = await this.getNextFormulaIdIndex();
-      const factId = `${idIndex}_edited_${normalizedName}`;
+      const factId = `${idIndex}_edited_${baseInternalName}`;
+      
+      console.log(`No existing fact found, creating new fact: ${factId}`);
       
       // Generate SQL for the formula definition
       let calculation = "";
@@ -147,7 +178,7 @@ export class DatabaseStorage implements IStorage {
       const factData = {
         fact_id: factId,
         id_index: idIndex,
-        internal_name: normalizedName,
+        internal_name: baseInternalName,
         user_friendly_name: insertFormula.name,
         calculation: calculation,
         is_core: false,
@@ -161,6 +192,9 @@ export class DatabaseStorage implements IStorage {
       
       // Insert as fact
       const [insertedFact] = await db.insert(facts).values(factData).returning();
+      
+      // Log what we created to help with debugging
+      console.log(`Created new fact: ${factId} with internal_name: ${baseInternalName}`);
       
       return this.factToFormula(insertedFact);
     } catch (error) {
