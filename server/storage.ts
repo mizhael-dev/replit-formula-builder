@@ -259,20 +259,34 @@ export class DatabaseStorage implements IStorage {
   // Formula methods using facts table with formula fields
   async getAllFormulas(): Promise<Formula[]> {
     try {
-      // Get all non-core facts with formula definitions
+      // Look for all facts that can be treated as formulas, regardless of core status
+      // This includes any fact with a formula_definition
       const formulaFacts = await db.select().from(facts).where(
-        and(
-          eq(facts.is_core, false),
-          not(isNull(facts.formula_definition))
-        )
+        not(isNull(facts.formula_definition))
       );
       
+      // Also find all facts with a name matching 'revenue' to ensure they're included
+      // This is a temporary fix to make sure revenue facts show up
+      const revenueFacts = await db.select().from(facts).where(
+        eq(facts.internal_name, 'revenue')
+      );
+      
+      // Combine the results, avoiding duplicates
+      const allFormulaCandidates = [...formulaFacts];
+      
+      // Add any revenue facts that weren't already included
+      for (const revenueFact of revenueFacts) {
+        if (!allFormulaCandidates.some(f => f.fact_id === revenueFact.fact_id)) {
+          allFormulaCandidates.push(revenueFact);
+        }
+      }
+      
       // Log the found formula facts for debugging
-      console.log(`Found ${formulaFacts.length} formula facts:`, 
-        formulaFacts.map(f => `${f.fact_id} (${f.internal_name})`));
+      console.log(`Found ${allFormulaCandidates.length} formula candidates:`, 
+        allFormulaCandidates.map(f => `${f.fact_id} (${f.internal_name}): ${f.is_core ? 'core' : 'user'}`));
       
       // Convert to Formula interface for UI compatibility
-      return formulaFacts.map(fact => this.factToFormula(fact));
+      return allFormulaCandidates.map(fact => this.factToFormula(fact));
     } catch (error) {
       console.error('Error in getAllFormulas:', error);
       return [];
