@@ -197,24 +197,36 @@ factsRouter.delete('/:id', async (req: Request, res: Response) => {
     await db.delete(factVersions)
       .where(eq(factVersions.fact_id, id));
       
-    // Find and delete any formulas with the same name as the fact
-    const formulasWithSameName = await db.select().from(formulas)
-      .where(eq(formulas.name, userFriendlyName));
+    // Find and delete any formula-type facts with the same name as the fact
+    const formulaFacts = await db.select().from(facts)
+      .where(
+        and(
+          eq(facts.internal_name, userFriendlyName),
+          eq(facts.is_core, false),
+          not(isNull(facts.formula_definition))
+        )
+      );
     
-    // Delete these formulas
-    for (const formula of formulasWithSameName) {
-      console.log(`Deleting formula ${formula.id} associated with fact ${id}`);
-      await db.delete(formulas)
-        .where(eq(formulas.id, formula.id));
+    // Delete these formula-type facts
+    for (const formulaFact of formulaFacts) {
+      console.log(`Deleting formula-type fact ${formulaFact.fact_id} associated with fact ${id}`);
+      await db.delete(facts)
+        .where(eq(facts.fact_id, formulaFact.fact_id));
     }
     
-    // Update all formulas that reference this fact
-    // First, get all formulas
-    const allFormulas = await db.select().from(formulas);
+    // Update all formula-type facts that reference this fact
+    // First, get all formula-type facts
+    const allFormulas = await db.select().from(facts)
+      .where(
+        and(
+          eq(facts.is_core, false),
+          not(isNull(facts.formula_definition))
+        )
+      );
     
     // Process each formula to remove references to the deleted fact
     for (const formula of allFormulas) {
-      let definition: any = formula.definition;
+      let definition: any = formula.formula_definition;
       let updated = false;
       
       // Check if we need to handle this as a JSON object

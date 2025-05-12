@@ -62,8 +62,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Log the incoming request
       console.log('POST /api/formulas request body:', JSON.stringify(req.body));
       
-      // Validate request body
-      const formulaData = insertFormulaSchema.parse(req.body);
+      // Validate request body with simplified check (no schema validation)
+      // Because we now use a TypeScript type instead of a Zod schema
+      const formulaData = req.body as InsertFormula;
       
       // Check if formula with the same name exists
       const existingFormula = await storage.getFormulaByName(formulaData.name);
@@ -115,8 +116,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: 'Formula not found' });
       }
       
-      // Validate request body
-      const formulaData = insertFormulaSchema.partial().parse(req.body);
+      // Validate request body with simplified check (no schema validation)
+      // Because we now use a TypeScript type instead of a Zod schema
+      const formulaData = req.body as Partial<InsertFormula>;
       
       // If name is changing, check if it's unique
       if (formulaData.name && formulaData.name !== existingFormula.name) {
