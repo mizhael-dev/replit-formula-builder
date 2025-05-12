@@ -54,10 +54,10 @@ factsRouter.get('/by-internal-name/:internalName', async (req: Request, res: Res
 // Create a new fact
 factsRouter.post('/', async (req: Request, res: Response) => {
   try {
-    const { id, internal_name, user_friendly_name, calculation, is_core } = req.body;
+    const { fact_id, internal_name, user_friendly_name, calculation, is_core } = req.body;
     
     // Validate required fields
-    if (!id || !internal_name || !user_friendly_name || !calculation) {
+    if (!fact_id || !internal_name || !user_friendly_name || !calculation) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
     
@@ -65,7 +65,7 @@ factsRouter.post('/', async (req: Request, res: Response) => {
     const [existingFact] = await db.select({ id: facts.fact_id })
       .from(facts)
       .where(
-        eq(facts.fact_id, id)
+        eq(facts.fact_id, fact_id)
       );
       
     if (existingFact) {
@@ -90,12 +90,12 @@ factsRouter.post('/', async (req: Request, res: Response) => {
     
     // For non-core facts, we allow duplicates with the same internal name, as we generate new IDs
     
-    // Extract the id_index from the ID
-    const id_index = parseInt(id.split('_')[0]);
+    // Extract the id_index from the fact_id
+    const id_index = parseInt(fact_id.split('_')[0]);
     
     // Insert new fact
     const [newFact] = await db.insert(facts).values({
-      fact_id: id,
+      fact_id: fact_id,
       id_index,
       internal_name,
       user_friendly_name,
@@ -108,7 +108,7 @@ factsRouter.post('/', async (req: Request, res: Response) => {
     
     // Create initial version
     await db.insert(factVersions).values({
-      fact_id: id,
+      fact_id: fact_id,
       calculation,
       user_friendly_name,
       updated_at: new Date(),
